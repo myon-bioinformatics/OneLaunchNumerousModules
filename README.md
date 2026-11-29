@@ -1163,7 +1163,7 @@ Python ワンライナー、Node の引数配列、JSON、stdin、空白を含�
 追加の入力支援テストは bash / zsh の補完登録と候補、疑似端末での式入力と Tab、タイポ候補、不正JSON、Node/Bun不在時の案内を確認する。zsh / readline がない環境では該当ケースのみ skip。
 計算テストは bash/zsh の双方で実ファイルに一致するグロブ、空白、乗除算、べき乗、負数、
 不正コードの拒否、エンジン別の出力と終了コードを確認する。
-CIでは Python 3.11 / 3.15、Node 26、uv latest、Ubuntu 24.04、bash/zsh で全テストを実行する。
+CIでは Python 3.15（古い版は 3.12 との SHA 照合）、Node 26、uv latest、Ubuntu 24.04、bash/zsh で全テストを実行する。
 
 uv の install / uvx / uv add / 再インストール / uninstall を実際に試す場合：
 
