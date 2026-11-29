@@ -602,6 +602,11 @@ def names() -> list[str]:
     return [e["name"] for e in entries()]
 
 
+def _spelling_matches(word, candidates, n=3):
+    """Rank spelling suggestions for command names, sections, and options."""
+    return difflib.get_close_matches(word, candidates, n=n, cutoff=0.5)
+
+
 def _commands() -> list[str]:
     """CLI subcommand names, straight from the parser."""
     return list(next(a.choices for a in build_parser()._actions if isinstance(a, argparse._SubParsersAction)))
@@ -632,7 +637,7 @@ def ls(section: str | None = None, offline: bool = False) -> list[dict]:
     if section and not rows:
         print(f"🤔 no section {section!r} → {' '.join(_sections())}")
         if section not in _sections():
-            candidates = difflib.get_close_matches(section, list(dict.fromkeys([*_sections(), *_commands()])), n=3, cutoff=0.5)
+            candidates = _spelling_matches(section, list(dict.fromkeys([*_sections(), *_commands()])))
             if candidates:
                 print("did you mean: " + ", ".join(candidates) + "? Use olnm ls SECTION or olnm COMMAND --help", file=sys.stderr)
     return _print_rows(rows)
@@ -663,7 +668,7 @@ def like(word: str, hint: bool = False, n: int = 6) -> list[str]:
         return [_MOVED[word].split()[0]]
     pool = names()
     hits = [x for x in pool if word.lower() in x.lower() and x != word]
-    hits += [x for x in difflib.get_close_matches(word, pool, n, 0.5) if x not in hits]
+    hits += [x for x in _spelling_matches(word, pool, n) if x not in hits]
     hits = hits[:n]
     if hint:
         print(f"🤔 {word} → did you mean: {' '.join(hits)}" if hits else f"❓ {word}: command not found")
@@ -1231,7 +1236,7 @@ def call(fn: str, args: list | None = None, kwargs: dict | None = None):
     """Call a public function by name; the CLI prints the result as JSON (progress goes to stderr)."""
     f = globals().get(fn)
     if fn.startswith("_") or not callable(f) or fn in {"main", "call", "build_parser"}:
-        candidates = difflib.get_close_matches(fn, public(), n=3, cutoff=0.5)
+        candidates = _spelling_matches(fn, public())
         hint = " → did you mean: " + ", ".join(candidates) if candidates else ""
         raise SystemExit(f"❌ no function {fn!r}{hint}. See olnm call public")
     return f(*(args or []), **(kwargs or {}))
@@ -1257,7 +1262,7 @@ class _Parser(argparse.ArgumentParser):
             pool = sorted(set(options(self)))
         else:
             word = ""
-        candidates = difflib.get_close_matches(word, pool, n=3, cutoff=0.5) if word else []
+        candidates = _spelling_matches(word, pool) if word else []
         if candidates:
             message += "\n  did you mean: " + ", ".join(candidates) + "? See " + self.prog + " --help"
         super().error(message)
