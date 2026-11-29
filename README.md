@@ -7,7 +7,7 @@
 bash/zsh 用の **251 個のシェル関数**と、それを Python・Node から名前で呼べる **30 個の Python API**。
 ローカル GitHub（Gitea / Forgejo）とワークフロー検査は NagoyAction（`nagoyaction hub` / `nagoyaction actionlint`）へ転送する。
 実装は `olnm.py` 1 ファイル、実行時の Python 外部依存はゼロ。
-Python 3.11 以降、Linux（Ubuntu / WSL の Ubuntu）の bash/zsh を対象とする。
+Python 3.11 以降（✅ 3.12 は SHA 照合で確認済み ／ 🧪 実装とテストは最新の 3.x ／ ⭐ 推奨: 最新の 3.x）、Linux（Ubuntu / WSL の Ubuntu）の bash/zsh を対象とする。
 macOS では GNU コマンドとの差異があり、PowerShell/cmd からシェル関数を使う場合は WSL 内で実行する。
 Node / Bun / gh / Docker / fzf などは、それを使う関数を実行するときだけ必要。
 
@@ -1163,7 +1163,7 @@ Python ワンライナー、Node の引数配列、JSON、stdin、空白を含�
 追加の入力支援テストは bash / zsh の補完登録と候補、疑似端末での式入力と Tab、タイポ候補、不正JSON、Node/Bun不在時の案内を確認する。zsh / readline がない環境では該当ケースのみ skip。
 計算テストは bash/zsh の双方で実ファイルに一致するグロブ、空白、乗除算、べき乗、負数、
 不正コードの拒否、エンジン別の出力と終了コードを確認する。
-CIでは Python 3.15（古い版は 3.12 との SHA 照合）、Node 26、uv latest、Ubuntu 24.04、bash/zsh で全テストを実行する。
+CIでは最新の Python 3.x（古い版は 3.12 との SHA 照合）、Node 26、uv latest、Ubuntu 24.04、bash/zsh で全テストを実行する。
 
 uv の install / uvx / uv add / 再インストール / uninstall を実際に試す場合：
 
