@@ -1246,6 +1246,11 @@ def call(fn: str, args: list | None = None, kwargs: dict | None = None):
 class _Parser(argparse.ArgumentParser):
     """Suggest corrections on Python 3.11+ without changing or executing the input."""
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # error() supplies OLNM's hint on every supported Python.
+        self.suggest_on_error = False
+
     def error(self, message):
         match = re.search(r"invalid choice: '([^']+)'", message)
         pool = [str(c) for a in self._actions if a.choices is not None for c in a.choices]

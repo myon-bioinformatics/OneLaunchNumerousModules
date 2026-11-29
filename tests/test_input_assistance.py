@@ -177,6 +177,7 @@ class TestInputAssistance(unittest.TestCase):
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertIn(suggestion, result.stderr)
             self.assertIn("did you mean", result.stderr)
+            self.assertEqual(result.stderr.count("you mean"), 1, result.stderr)
             self.assertFalse((self.work / "state").exists())
         result = self.shell('olnm rn')
         self.assertEqual(result.returncode, 2)
