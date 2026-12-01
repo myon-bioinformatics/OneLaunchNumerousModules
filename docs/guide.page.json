@@ -446,6 +446,20 @@
           "blocks": [
             {
               "type": "section",
+              "title": "📥 取得",
+              "blocks": [
+                {
+                  "type": "text",
+                  "text": "python3 と curl が要ります。"
+                },
+                {
+                  "type": "output",
+                  "text": "mkdir -p \"$HOME/.local/share/olnm\"\ncurl -fL https://raw.githubusercontent.com/myon-bioinformatics/OneLaunchNumerousModules/main/olnm.py -o \"$HOME/.local/share/olnm/olnm.py\""
+                }
+              ]
+            },
+            {
+              "type": "section",
               "title": "▶️ 実行",
               "blocks": [
                 {
