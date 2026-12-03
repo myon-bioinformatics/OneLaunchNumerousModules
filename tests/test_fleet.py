@@ -50,7 +50,7 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         parity = fleet.workflow_job(ROOT, "python-result-parity")
         self.assertIn("github.event_name == 'pull_request' || github.event_name == 'push'", parity)
         self.assertIn('candidate-versions: "3.12"', parity)
-        self.assertIn("compare-python-results@3436156b038bbd611d3f21332a7273b470968e87", parity)
+        self.assertIn("compare-python-results@main", parity)
 
     def test_native_junit_preserves_stdlib_gate_and_failure_handoff(self):
         job = fleet.workflow_job(ROOT, "test")
@@ -78,8 +78,10 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertIn("uv run --no-project --python \"${{ matrix.python == '3.x' && '3' || matrix.python }}\" --with pytest==9.1.1 python -m pytest -q tests/onto_live.py --junitxml=reports/onto-live.xml", job)
         self.assertNotIn("check_pipe()", job)
         self.assertNotIn("python -c ", job)
-        self.assertIn("run: sudo apt-get update", job)
-        self.assertIn("run: sudo apt-get install -y zsh", job)
+        self.assertNotIn("sudo apt-get", job)
+        self.assertIn("myon-bioinformatics/CaChereCyCle", job)
+        self.assertIn("sudo python3 -S .nano-apt/ci/nano_apt.py --list ci/apt-shells.txt --install --strict", job)
+        self.assertTrue((ROOT / "ci/apt-shells.txt").is_file())
         collector = fleet.workflow_job(ROOT, "failure-identity")
         self.assertIn("junit-py3.x/onto-live.xml", collector)
         lint = fleet.workflow_job(ROOT, "actionlint")

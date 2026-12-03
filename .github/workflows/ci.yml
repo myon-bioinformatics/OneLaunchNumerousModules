@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Compare Python 3.15 and 3.12 results
-        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/compare-python-results@3436156b038bbd611d3f21332a7273b470968e87
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/compare-python-results@main
         with:
           candidate-versions: "3.12"
           case: >-
@@ -48,10 +48,17 @@ jobs:
         with:
           version: latest
           python-version: ${{ matrix.python == '3.x' && '3' || matrix.python }}
-      - name: Refresh system package index
-        run: sudo apt-get update
-      - name: Install zsh
-        run: sudo apt-get install -y zsh
+      - name: Checkout canonical CaChereCyCle nano_apt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/CaChereCyCle
+          ref: main
+          path: .nano-apt
+          sparse-checkout: /ci/nano_apt.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Install zsh via CCCC nano_apt
+        run: sudo python3 -S .nano-apt/ci/nano_apt.py --list ci/apt-shells.txt --install --strict
       - name: Test shell, calculator, and uv lifecycle
         id: stdlib
         env:
