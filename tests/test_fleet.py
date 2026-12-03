@@ -45,6 +45,13 @@ class ScriptsDescribeThemselves(unittest.TestCase):
 
 
 class SharedJUnitHandoffTests(unittest.TestCase):
+    def test_parity_has_only_the_automatic_ci_entry(self):
+        self.assertFalse((ROOT / ".github/workflows/python-result-parity.yml").exists())
+        parity = fleet.workflow_job(ROOT, "python-result-parity")
+        self.assertIn("github.event_name == 'pull_request' || github.event_name == 'push'", parity)
+        self.assertIn('candidate-versions: "3.12"', parity)
+        self.assertIn("compare-python-results@3436156b038bbd611d3f21332a7273b470968e87", parity)
+
     def test_native_junit_preserves_stdlib_gate_and_failure_handoff(self):
         job = fleet.workflow_job(ROOT, "test")
         self.assertIn("run: uv run --no-project python -m unittest discover -v", job)
@@ -59,7 +66,7 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertIn("if-no-files-found: error", upload)
         self.assertIn("retention-days: 14", upload)
         collector = fleet.workflow_job(ROOT, "failure-identity")
-        for expected in ("needs: [test, actionlint]", "if: ${{ !cancelled() }}",
+        for expected in ("needs: [test, actionlint, python-result-parity]", "if: ${{ !cancelled() }}",
                          "producer-failed: ${{ contains(needs.*.result, 'failure') }}",
                          "commit-sha: ${{ github.sha }}", "junit-py3.x/junit.xml",
                          "reusable-junit-identity.yml@main", "contents: read", "actions: read"):
