@@ -33,9 +33,15 @@ jobs:
       - name: Install zsh
         run: sudo apt-get update && sudo apt-get install -y zsh
       - name: Test shell, calculator, and uv lifecycle
+        id: stdlib
         env:
           OLNM_TEST_UV: '1'
         run: uv run --no-project python -m unittest discover -v
+      - name: Publish native JUnit from the test suite
+        if: ${{ !cancelled() && (steps.stdlib.outcome == 'success' || steps.stdlib.outcome == 'failure') }}
+        env:
+          OLNM_TEST_UV: '1'
+        run: uv run --no-project --python "${{ matrix.python == '3.x' && '3' || matrix.python }}" --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml
       - name: Smoke test the pinned ONTO launcher
         run: |
           python olnm.py onto --help
@@ -70,6 +76,29 @@ jobs:
           test "$status" -eq 2
           test ! -s "$smoke_dir/bad.out"
           grep -F 'Invalid Turtle on stdin' "$smoke_dir/bad.err"
+
+      - name: Preserve raw JUnit (including failed tests)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-py${{ matrix.python }}
+          path: reports/junit.xml
+          if-no-files-found: error
+          retention-days: 14
+
+  failure-identity:
+    needs: test
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      actions: read
+    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@main
+    with:
+      producer-failed: ${{ contains(needs.*.result, 'failure') }}
+      commit-sha: ${{ github.sha }}
+      expected-reports: '["junit-py3.x/junit.xml"]'
+      artifact-pattern: "junit-py*"
+      output-artifact: failure-identity
 
   # 🔁 own sources follow main: on schedule / manual run, take main of own repositories and push to main
   follow-main:
