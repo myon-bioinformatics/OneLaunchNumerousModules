@@ -1,0 +1,2 @@
+# Shell required by OneLaunchNumerousModules shell-integration tests.
+zsh
