@@ -55,13 +55,27 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         upload = job.split("name: Preserve raw JUnit (including failed tests)", 1)[1]
         self.assertIn("if: ${{ !cancelled() }}", upload)
         self.assertIn("name: junit-py${{ matrix.python }}", upload)
-        self.assertIn("path: reports/junit.xml", upload)
+        self.assertIn("path: reports/", upload)
         self.assertIn("if-no-files-found: error", upload)
         self.assertIn("retention-days: 14", upload)
         collector = fleet.workflow_job(ROOT, "failure-identity")
-        for expected in ("needs: test", "if: ${{ !cancelled() }}",
+        for expected in ("needs: [test, actionlint]", "if: ${{ !cancelled() }}",
                          "producer-failed: ${{ contains(needs.*.result, 'failure') }}",
                          "commit-sha: ${{ github.sha }}", "junit-py3.x/junit.xml",
                          "reusable-junit-identity.yml@main", "contents: read", "actions: read"):
             self.assertIn(expected, collector)
         self.assertNotIn(": write", collector)
+
+    def test_live_smoke_uses_real_test_report_and_shared_rfp(self):
+        job = fleet.workflow_job(ROOT, "test")
+        self.assertIn("uv run --no-project --python \"${{ matrix.python == '3.x' && '3' || matrix.python }}\" --with pytest==9.1.1 python -m pytest -q tests/onto_live.py --junitxml=reports/onto-live.xml", job)
+        self.assertNotIn("check_pipe()", job)
+        self.assertNotIn("python -c ", job)
+        self.assertIn("run: sudo apt-get update", job)
+        self.assertIn("run: sudo apt-get install -y zsh", job)
+        collector = fleet.workflow_job(ROOT, "failure-identity")
+        self.assertIn("junit-py3.x/onto-live.xml", collector)
+        lint = fleet.workflow_job(ROOT, "actionlint")
+        self.assertIn("reusable-actionlint.yml@main", lint)
+        self.assertIn("enforce-rfp: true", lint)
+        self.assertTrue((ROOT / "tests/onto_live.py").is_file())
