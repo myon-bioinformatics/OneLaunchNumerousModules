@@ -3,7 +3,6 @@
 - Executable README examples and isolated uv installation smoke tests.
 - Check the Pages artifact, not paths in the full repository checkout.
 """
-import importlib.util
 import argparse
 import json
 import os
@@ -19,33 +18,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-def load_vendored(name, relpath):
-    """Load a vendored file by path under a repo-unique name (cli_args README: Loading a vendored copy)."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / relpath)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
+from tests.cli_support import cli_args, utf8_child_env
 
-
-_cli_args = load_vendored("onelaunchnumerousmodules_cli_args", "vendor/cli_args.py")
-Command = _cli_args.Command
-run_cli = _cli_args.run_cli
-run_command = _cli_args.run_command
-
-
-def _utf8_child_env(env):
-    """Copy env and pin PYTHONIOENCODING=utf-8, replacing any other spelling of that key.
-
-    run_cli decodes stdout and stderr as UTF-8. A bare self.env keeps the parent's locale.
-    """
-    child = dict(env)
-    for key in list(child):
-        if key.upper() == "PYTHONIOENCODING":
-            del child[key]
-    child["PYTHONIOENCODING"] = "utf-8"
-    return child
+Command = cli_args.Command
+run_cli = cli_args.run_cli
+run_command = cli_args.run_command
 
 
 # ─── 📖 README examples · uv lifecycle ───
@@ -76,7 +53,7 @@ class IsolatedInvocation(unittest.TestCase):
         return result
 
     def cli(self, *args, cwd=None, input=None, expected=0):
-        result = run_cli(SOURCE, *args, cwd=cwd or self.work, env=_utf8_child_env(self.env), stdin=input, timeout=60)
+        result = run_cli(SOURCE, *args, cwd=cwd or self.work, env=utf8_child_env(self.env), stdin=input, timeout=60)
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return result
 
@@ -125,7 +102,7 @@ class TestReadmeInvocation(IsolatedInvocation):
         source = self.work / ".olnm.py"
         shutil.copyfile(SOURCE, source)
         self.env["OLNM_PY"] = str(source)
-        result = run_cli(source, "calc", "6*7", cwd=self.work, env=_utf8_child_env(self.env), timeout=60)
+        result = run_cli(source, "calc", "6*7", cwd=self.work, env=utf8_child_env(self.env), timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout.strip(), "42")
         result = run_command(

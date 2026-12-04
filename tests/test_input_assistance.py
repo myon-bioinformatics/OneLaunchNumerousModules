@@ -3,7 +3,6 @@
 - Real argv, shell completion, PTY input and missing-runtime regressions.
 - Real shell expansion, arithmetic compatibility, and numeric input boundaries.
 """
-import importlib.util
 import importlib
 import os
 from pathlib import Path
@@ -20,35 +19,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-def load_vendored(name, relpath):
-    """Load a vendored file by path under a repo-unique name (cli_args README: Loading a vendored copy)."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / relpath)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
+from tests.cli_support import cli_args, fleet_check, utf8_child_env
 
-
-_cli_args = load_vendored("onelaunchnumerousmodules_cli_args", "vendor/cli_args.py")
-Command = _cli_args.Command
-run_cli = _cli_args.run_cli
-run_command = _cli_args.run_command
-run_node = _cli_args.run_node
-fleet_check = load_vendored("onelaunchnumerousmodules_fleet_check", "vendor/fleet_check.py")
-
-
-def _utf8_child_env(env):
-    """Copy env and pin PYTHONIOENCODING=utf-8, replacing any other spelling of that key.
-
-    run_cli decodes stdout and stderr as UTF-8. A bare self.env keeps the parent's locale.
-    """
-    child = dict(env)
-    for key in list(child):
-        if key.upper() == "PYTHONIOENCODING":
-            del child[key]
-    child["PYTHONIOENCODING"] = "utf-8"
-    return child
+Command = cli_args.Command
+run_cli = cli_args.run_cli
+run_command = cli_args.run_command
+run_node = cli_args.run_node
 
 
 # ─── ⌨️ completion · typo hints · PTY · missing runtimes ───
@@ -67,7 +43,7 @@ class TestInputAssistance(unittest.TestCase):
         self.source = ROOT / "olnm.py"
 
     def cli(self, *args, input=None):
-        return run_cli(self.source, *args, stdin=input, env=_utf8_child_env(self.env), cwd=self.work, timeout=15)
+        return run_cli(self.source, *args, stdin=input, env=utf8_child_env(self.env), cwd=self.work, timeout=15)
 
     def shell(self, script, shell="bash", env=None):
         env = dict(env or self.env, OLNM_PY=str(self.source))
@@ -305,7 +281,7 @@ class TestInputAssistance(unittest.TestCase):
     def test_init_and_run_handle_shell_metacharacters_in_source_path(self):
         folder = self.work / 'literal $(touch INJECTED) " quote'; folder.mkdir()
         source = folder / 'olnm.py'; shutil.copyfile(self.source, source)
-        result = run_cli(source, 'run', 'calc', '6*7', cwd=self.work, env=_utf8_child_env(self.env), timeout=15)
+        result = run_cli(source, 'run', 'calc', '6*7', cwd=self.work, env=utf8_child_env(self.env), timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), '42')
         self.assertFalse((self.work / 'INJECTED').exists())
@@ -334,7 +310,7 @@ class TestCalculator(unittest.TestCase):
             (self.work / name).touch()
 
     def cli(self, *args):
-        return run_cli(SOURCE, *args, cwd=self.work, env=_utf8_child_env(self.env), timeout=30)
+        return run_cli(SOURCE, *args, cwd=self.work, env=utf8_child_env(self.env), timeout=30)
 
     def shell(self, shell, command):
         if not shutil.which(shell):

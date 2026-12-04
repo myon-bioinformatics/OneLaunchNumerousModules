@@ -1,12 +1,10 @@
 """🚢 Fleet contracts through the parent's shared checks (vendor/fleet_check.py): its locked bytes, and scripts."""
-import importlib.util
 import unittest
 from pathlib import Path
 
+from tests.cli_support import fleet_check as fleet
+
 ROOT = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("olnm_fleet_check", ROOT / "vendor/fleet_check.py")
-fleet = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(fleet)
 ACCEPTED = {
     "vendor/fleet_check.py",
     "vendor/cli_args.py",
