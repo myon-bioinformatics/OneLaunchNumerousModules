@@ -54,14 +54,14 @@ class SharedJUnitHandoffTests(unittest.TestCase):
 
     def test_native_junit_preserves_stdlib_gate_and_failure_handoff(self):
         job = fleet.workflow_job(ROOT, "test")
-        self.assertIn("run: uv run --no-project python -m unittest discover -v", job)
+        self.assertIn("run: uv run --no-project --python 3.15 python -m unittest discover -v", job)
         self.assertIn("id: stdlib", job)
         self.assertIn("if: ${{ !cancelled() && (steps.stdlib.outcome == 'success' || steps.stdlib.outcome == 'failure') }}", job)
-        self.assertIn("uv run --no-project --python \"${{ matrix.python == '3.x' && '3' || matrix.python }}\" --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml", job)
+        self.assertIn("uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml", job)
         self.assertNotIn("continue-on-error: true", job)
         upload = job.split("name: Preserve raw JUnit (including failed tests)", 1)[1]
         self.assertIn("if: ${{ !cancelled() }}", upload)
-        self.assertIn("name: junit-py${{ matrix.python }}", upload)
+        self.assertIn("name: junit-py3.x", upload)
         self.assertIn("path: reports/", upload)
         self.assertIn("if-no-files-found: error", upload)
         self.assertIn("retention-days: 14", upload)
@@ -75,11 +75,15 @@ class SharedJUnitHandoffTests(unittest.TestCase):
 
     def test_live_smoke_uses_real_test_report_and_shared_rfp(self):
         job = fleet.workflow_job(ROOT, "test")
-        self.assertIn("uv run --no-project --python \"${{ matrix.python == '3.x' && '3' || matrix.python }}\" --with pytest==9.1.1 python -m pytest -q tests/onto_live.py --junitxml=reports/onto-live.xml", job)
+        self.assertIn("uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests/onto_live.py --junitxml=reports/onto-live.xml", job)
         self.assertNotIn("check_pipe()", job)
         self.assertNotIn("python -c ", job)
         self.assertNotIn("sudo apt-get", job)
         self.assertIn("myon-bioinformatics/CaChereCyCle", job)
+        self.assertRegex(job, r"ref: [0-9a-f]{40}\n\s+path: \.nano-apt")
+        self.assertIn('python-version: "3.15"', job)
+        self.assertNotIn("matrix.python", job)
+        self.assertIn("runs-on: ubuntu-24.04", job)
         self.assertIn("sudo python3 -S .nano-apt/ci/nano_apt.py --list ci/apt-shells.txt --install --strict", job)
         self.assertTrue((ROOT / "ci/apt-shells.txt").is_file())
         collector = fleet.workflow_job(ROOT, "failure-identity")
