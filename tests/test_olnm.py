@@ -1,5 +1,4 @@
 """🧪 olnm core: catalog, shell functions, dial, doctor and call interop — `python -m unittest discover`."""
-import importlib.util
 import contextlib, io, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -11,33 +10,10 @@ sys.path.insert(0, str(ROOT))
 import olnm  # noqa: E402
 
 
-def load_vendored(name, relpath):
-    """Load a vendored file by path under a repo-unique name (cli_args README: Loading a vendored copy)."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / relpath)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
+from tests.cli_support import cli_args, fleet_check, utf8_child_env
 
-
-_cli_args = load_vendored("onelaunchnumerousmodules_cli_args", "vendor/cli_args.py")
-run_cli = _cli_args.run_cli
-run_node = _cli_args.run_node
-fleet_check = load_vendored("onelaunchnumerousmodules_fleet_check", "vendor/fleet_check.py")
-
-
-def _utf8_child_env(env):
-    """Copy env and pin PYTHONIOENCODING=utf-8, replacing any other spelling of that key.
-
-    run_cli decodes stdout and stderr as UTF-8. A bare environment keeps the parent's locale.
-    """
-    child = dict(env)
-    for key in list(child):
-        if key.upper() == "PYTHONIOENCODING":
-            del child[key]
-    child["PYTHONIOENCODING"] = "utf-8"
-    return child
+run_cli = cli_args.run_cli
+run_node = cli_args.run_node
 
 PY = str(ROOT / "olnm.py")
 
@@ -144,7 +120,7 @@ class TestDial(unittest.TestCase):
         self.assertEqual(olnm.read_dial(), 2)
 
     def test_cli_dial_names_and_typo_hint(self):
-        env = _utf8_child_env(os.environ)
+        env = utf8_child_env(os.environ)
         r = run_cli(PY, "dial", "offline", env=env)
         self.assertEqual(r.stdout, "🎛️  → 🔌 offline (0)  🌍 one-liners stubbed\n")
         r = run_cli(PY, "dial", "mirorr", env=env)
@@ -200,7 +176,7 @@ class TestOneNamePerJob(unittest.TestCase):
         r = bash("pyjson; echo rc=$?")
         self.assertIn("pyjson was merged → use: jsonf", r.stderr)
         self.assertIn("rc=127", r.stdout)
-        r = run_cli(PY, "run", "dpsa", env=_utf8_child_env(os.environ))
+        r = run_cli(PY, "run", "dpsa", env=utf8_child_env(os.environ))
         self.assertEqual((r.returncode, r.stderr.strip()), (127, "🤔 dpsa was merged → use: dps -a"))
 
     def test_jsonf_output_is_the_same_with_and_without_jq(self):
@@ -273,7 +249,7 @@ class TestShow(unittest.TestCase):
         r = run_cli(PY, "show", "uvtets")
         self.assertEqual((r.returncode, r.stdout), (127, ""))
         self.assertIn("did you mean: uvtest", r.stderr)
-        called = run_cli(PY, "call", "show", '["mkcd"]', env=_utf8_child_env(os.environ)).json()
+        called = run_cli(PY, "call", "show", '["mkcd"]', env=utf8_child_env(os.environ)).json()
         self.assertTrue(called.startswith("# 📁 mkcd: "))
 
     def test_every_name_can_be_shown_and_completed(self):
