@@ -1244,7 +1244,7 @@ def call(fn: str, args: list | None = None, kwargs: dict | None = None):
 
 # ───────────────────────── 🧭 cli ─────────────────────────
 class _Parser(argparse.ArgumentParser):
-    """Suggest corrections on Python 3.11+ without changing or executing the input."""
+    """Suggest corrections on Python 3.12+ without changing or executing the input."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

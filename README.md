@@ -7,7 +7,7 @@
 bash/zsh 用の **251 個のシェル関数**と、それを Python・Node から名前で呼べる **30 個の Python API**。
 ローカル GitHub（Gitea / Forgejo）とワークフロー検査は NagoyAction（`nagoyaction hub` / `nagoyaction actionlint`）へ転送する。
 実装は `olnm.py` 1 ファイル、実行時の Python 外部依存はゼロ。
-Python 3.11 以降（✅ 3.12 は SHA 照合で確認済み ／ 🧪 実装とテストは最新の 3.x ／ ⭐ 推奨: 最新の 3.x）、Linux（Ubuntu / WSL の Ubuntu）の bash/zsh を対象とする。
+Python 3.12 以降（✅ 3.12 は SHA 照合で確認済み ／ 🧪 実装とテストは最新の 3.x ／ ⭐ 推奨: 最新の 3.x）、Linux（Ubuntu / WSL の Ubuntu）の bash/zsh を対象とする。
 macOS では GNU コマンドとの差異があり、PowerShell/cmd からシェル関数を使う場合は WSL 内で実行する。
 Node / Bun / gh / Docker / fzf などは、それを使う関数を実行するときだけ必要。
 
@@ -337,7 +337,7 @@ uv run --no-project "$OLNM_PY" yourself --minimal --format json
 uv tool 登録後は `command olnm yourself --minimal --format json`。
 eval 後は `olnm yourself --minimal --format json` / `olnm run yourself --minimal --format json` でもよい。
 Node/Bunからは既存の subprocess の argv を `[OLNM_PY, "yourself", "--minimal", "--format", "json"]` にすれば同じ入口を使える。
-mise / Node / Bun がない環境でも Python 3.11+ だけで利用できる。
+mise / Node / Bun がない環境でも Python 3.12+ だけで利用できる。
 
 Python から直接呼ぶと、JSONなどの出力はそのまま stdout に出て、戻り値は終了コードとなる。
 
@@ -1129,7 +1129,7 @@ GitHub に届かない閉域網でも止まらず、検査できなかった項�
 
 | 症状 | 確認・対処 |
 |---|---|
-| python3 がない | Python 3.11+ を用意。uv の取得も使えるが、シェル関数は PATH の python3 が必要 |
+| python3 がない | Python 3.12+ を用意。uv の取得も使えるが、シェル関数は PATH の python3 が必要 |
 | can't open file | `printf '%s\n' "$OLNM_PY"` と `ls -l "$OLNM_PY"`。絶対パスを指定 |
 | ModuleNotFoundError: olnm | cwd に olnm.py があるか確認。別 cwd は uv add または sys.path / runpy 方式 |
 | uv tool install olnm.py が失敗 | pyproject.toml を含むディレクトリ／Git URL を指定。単一ファイルは uv run |

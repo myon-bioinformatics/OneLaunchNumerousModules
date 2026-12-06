@@ -56,7 +56,7 @@
                         "title": "Python から関数を呼ぶ",
                         "command": "python3 -c 'import olnm, sys; sys.exit(olnm.calculate(\"6\", \"mul\", \"7\"))'",
                         "expect": "42（終了コード 0）",
-                        "needs": "前の手順でリポジトリ内に移動済み。Python 3.11 以降。",
+                        "needs": "前の手順でリポジトリ内に移動済み。Python 3.12 以降。",
                         "trouble": {
                           "seen": "ModuleNotFoundError: No module named olnm",
                           "check": "olnm.py のあるリポジトリ内で実行しているか確認。",
@@ -97,7 +97,7 @@
                         "title": "olnm.py を用意する",
                         "command": "mkdir -p \"$HOME/.local/share/olnm\"\ncurl -fL https://raw.githubusercontent.com/myon-bioinformatics/OneLaunchNumerousModules/0f2845855a2955680513b57a15398431f08a7027/olnm.py -o \"$HOME/.local/share/olnm/olnm.py\"\nexport OLNM_PY=\"$HOME/.local/share/olnm/olnm.py\"",
                         "expect": "ダウンロードが成功し、OLNM_PY が設定される。",
-                        "needs": "Python 3.11 以降、curl、ネットワーク。",
+                        "needs": "Python 3.12 以降、curl、ネットワーク。",
                         "trouble": {
                           "seen": "curl: command not found / HTTP エラー / ファイルが見つからない。",
                           "check": "python3 --version と test -f \"$OLNM_PY\" で確認。",
@@ -109,7 +109,7 @@
                         "title": "uv で実行する",
                         "command": "uv --version\nuv run --no-project \"$OLNM_PY\" calc 6 mul 7",
                         "expect": "uv のバージョンに続き 42（終了コード 0）。",
-                        "needs": "uv、Python 3.11 以降、bash、OLNM_PY。",
+                        "needs": "uv、Python 3.12 以降、bash、OLNM_PY。",
                         "trouble": {
                           "seen": "uv: command not found / Python が見つからない。",
                           "check": "uv --version と test -f \"$OLNM_PY\" を確認。",
@@ -161,7 +161,7 @@
                         "title": "ツールを登録する",
                         "command": "uv --version\nuv tool install .\nuv tool list\nuv tool dir --bin",
                         "expect": "ツール一覧に one-launch-numerous-modules が表示される。",
-                        "needs": "uv、Python 3.11 以降、取得したリポジトリのルート。ビルド依存の取得には通信またはキャッシュが必要。",
+                        "needs": "uv、Python 3.12 以降、取得したリポジトリのルート。ビルド依存の取得には通信またはキャッシュが必要。",
                         "trouble": {
                           "seen": "setuptools が見つからない / ビルド失敗。",
                           "check": "pyproject.toml がある場所か、ネットワークと uv キャッシュを確認。",
@@ -225,7 +225,7 @@
                         "title": "利用側のプロジェクトへ登録する",
                         "command": "export OLNM_REPO=\"$PWD\"\ncd /path/to/your-uv-project\nuv add \"$OLNM_REPO\"\nuv run python -c 'import olnm, sys; sys.exit(olnm.calculate(\"6\", \"mul\", \"7\"))'",
                         "expect": "最後に 42（終了コード 0）。",
-                        "needs": "前の手順の直後に OLNM_REPO を設定。利用側の uv プロジェクトと uv、bash、Python 3.11 以降。/path/to/your-uv-project は実際のパスに変更する。",
+                        "needs": "前の手順の直後に OLNM_REPO を設定。利用側の uv プロジェクトと uv、bash、Python 3.12 以降。/path/to/your-uv-project は実際のパスに変更する。",
                         "trouble": {
                           "seen": "指定したディレクトリがない / パッケージのビルドに失敗。",
                           "check": "pwd、test -f \"$OLNM_REPO/pyproject.toml\"、利用側の pyproject.toml を確認。",
@@ -265,7 +265,7 @@
                         "title": "olnm.py を用意する",
                         "command": "mkdir -p \"$HOME/.local/share/olnm\"\ncurl -fL https://raw.githubusercontent.com/myon-bioinformatics/OneLaunchNumerousModules/0f2845855a2955680513b57a15398431f08a7027/olnm.py -o \"$HOME/.local/share/olnm/olnm.py\"\nexport OLNM_PY=\"$HOME/.local/share/olnm/olnm.py\"",
                         "expect": "ダウンロードが成功し、OLNM_PY が設定される。",
-                        "needs": "Python 3.11 以降、curl、ネットワーク。",
+                        "needs": "Python 3.12 以降、curl、ネットワーク。",
                         "trouble": {
                           "seen": "curl: command not found / HTTP エラー / ファイルが見つからない。",
                           "check": "python3 --version と test -f \"$OLNM_PY\" で確認。",
@@ -277,7 +277,7 @@
                         "title": "Node から呼び出す",
                         "command": "node -e 'const {execFileSync}=require(\"node:child_process\"); process.stdout.write(execFileSync(\"python3\",[process.env.OLNM_PY,\"calc\",\"6\",\"mul\",\"7\"],{encoding:\"utf8\"}))'",
                         "expect": "42（終了コード 0）。",
-                        "needs": "Node、Python 3.11 以降、bash、OLNM_PY。",
+                        "needs": "Node、Python 3.12 以降、bash、OLNM_PY。",
                         "trouble": {
                           "seen": "node: command not found / spawnSync python3 ENOENT。",
                           "check": "node --version、python3 --version、test -f \"$OLNM_PY\" を確認。",
@@ -317,7 +317,7 @@
                         "title": "olnm.py を用意する",
                         "command": "mkdir -p \"$HOME/.local/share/olnm\"\ncurl -fL https://raw.githubusercontent.com/myon-bioinformatics/OneLaunchNumerousModules/0f2845855a2955680513b57a15398431f08a7027/olnm.py -o \"$HOME/.local/share/olnm/olnm.py\"\nexport OLNM_PY=\"$HOME/.local/share/olnm/olnm.py\"",
                         "expect": "ダウンロードが成功し、OLNM_PY が設定される。",
-                        "needs": "Python 3.11 以降、curl、ネットワーク。",
+                        "needs": "Python 3.12 以降、curl、ネットワーク。",
                         "trouble": {
                           "seen": "curl: command not found / HTTP エラー / ファイルが見つからない。",
                           "check": "python3 --version と test -f \"$OLNM_PY\" で確認。",

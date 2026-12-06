@@ -7,7 +7,7 @@ name = "one-launch-numerous-modules"
 version = "0.6.0"
 description = "Single-file bash/zsh one-liners, standard-library tool launcher, and dial for closed networks"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = []
 
 [project.scripts]
