@@ -1157,12 +1157,13 @@ def run(name: str, *args: str) -> int:
 
 def doctor() -> dict:
     """Inspect tools and old olnm shell configuration without changing anything."""
-    res = {t: bool(shutil.which(t)) for t in TOOLS}
+    locations = {t: shutil.which(t) for t in TOOLS}
+    res = {t: bool(path) for t, path in locations.items()}
     print(" ".join(("✅ " if v else "❌ ") + k for k, v in res.items()))
     print(f"Python running olnm: {sys.version.split()[0]} ({sys.executable})")
-    print(f"python3 on PATH: {shutil.which('python3') or 'not found'}\nolnm module: {PY}")
+    print(f"python3 on PATH: {locations['python3'] or 'not found'}\nolnm module: {PY}")
     for runtime in ("uv", "mise", "node", "bun", "go", "rustc"):
-        path = shutil.which(runtime)
+        path = locations[runtime]
         if not path:
             print(f"{runtime}: not found on PATH")
             continue
@@ -1199,7 +1200,7 @@ def doctor() -> dict:
             print(f"Existing file or data: {path}")
     if res["uv"]:
         try:
-            pythons = subprocess.run(["uv", "python", "list", "--only-installed", "--managed-python"], capture_output=True, text=True, timeout=10)
+            pythons = subprocess.run([locations["uv"], "python", "list", "--only-installed", "--managed-python"], capture_output=True, text=True, timeout=10)
             if pythons.returncode:
                 print("Could not list uv-managed Python versions; run 'uv python list --only-installed --managed-python'.")
             else:
@@ -1207,7 +1208,7 @@ def doctor() -> dict:
         except (OSError, subprocess.TimeoutExpired):
             print("Could not inspect uv-managed Python versions; run 'uv python list --only-installed --managed-python'.")
         try:
-            result = subprocess.run(["uv", "tool", "list"], capture_output=True, text=True, timeout=10)
+            result = subprocess.run([locations["uv"], "tool", "list"], capture_output=True, text=True, timeout=10)
             if result.returncode:
                 print("uv tool list failed; run 'uv tool list' to inspect the error.")
             elif re.search(r"(?m)^one-launch-numerous-modules\s", result.stdout):
