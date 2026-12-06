@@ -49,7 +49,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/CaChereCyCle
-          ref: 2455d9740298baca40c2e2b31456ff59835af3a4
+          ref: main
           path: .nano-apt
           sparse-checkout: /ci/nano_apt.py
           sparse-checkout-cone-mode: false

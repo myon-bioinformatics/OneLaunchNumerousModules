@@ -77,7 +77,7 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertNotIn("python -c ", job)
         self.assertNotIn("sudo apt-get", job)
         self.assertIn("myon-bioinformatics/CaChereCyCle", job)
-        self.assertRegex(job, r"ref: [0-9a-f]{40}\n\s+path: \.nano-apt")
+        self.assertRegex(job, r"ref: main\n\s+path: \.nano-apt")
         self.assertIn('python-version: "3.15"', job)
         self.assertNotIn("matrix.python", job)
         self.assertIn("runs-on: ubuntu-24.04", job)

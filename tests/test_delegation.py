@@ -315,7 +315,7 @@ class StdlibCommands(unittest.TestCase):
         self.uv.write_text(self.uv.read_text().replace(
             '"cwd":os.getcwd()', '"cwd":os.getcwd(),"offline":os.environ.get("UV_OFFLINE")'))
         self.env.pop("UV_OFFLINE", None)
-        ref = "git+https://github.com/myon-bioinformatics/ONTO.git@89e23ddadb47f04bb10318a2232f2be554c6651f"
+        ref = f"git+https://github.com/myon-bioinformatics/ONTO.git@{olnm._STDLIB_TOOLS['onto']['commit']}"
         cases = [
             ("3", ["exchange", "export", "neo4j", "space scope", "--format", "json"], "onto-shared[exchange] @ " + ref),
             ("0", ["otl", "exchange", "--help"], ref),
