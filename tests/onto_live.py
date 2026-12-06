@@ -22,9 +22,11 @@ class TestLiveOnto(unittest.TestCase):
         commit = result.json()["otl"]["commit"]
         self.assertRegex(commit, r"^[0-9a-f]{40}$")
 
-    def test_online_then_warmed_offline_turtle_and_invalid_input(self):
+    def test_online_then_warmed_offline_turtle(self):
         # Keep the original isolated cache and dial order; do not reuse a
         # pre-populated ambient tool cache to satisfy the cold online lane.
+        # SPARQL/Cypher execution moved from ONTO to QueRyu (not a uv tool), so
+        # this smoke stops at the Turtle that ONTO's exchange extra produces.
         with tempfile.TemporaryDirectory(prefix="onto-live-") as directory:
             root = Path(directory)
             dial = root / "dial"
@@ -33,19 +35,11 @@ class TestLiveOnto(unittest.TestCase):
             env.pop("UV_OFFLINE", None)
             premise = json.dumps({"premises": [["OR", ["NOT", "cat"], "mammal"], "cat"],
                                   "conclusion": "mammal"}) + "\n"
-            query = "ASK { ?check <urn:otl:verdict> <urn:otl:entailed> }"
             for mode in (3, 0, 1):
                 with self.subTest(dial=mode):
                     dial.write_text(str(mode) + "\n", encoding="utf-8")
                     ttl = self.call_onto("otl", "entails", "-", "--ttl", env=env, stdin=premise)
-                    self.assertTrue(ttl.stdout.strip())
-                    answer = self.call_onto("exchange", "query", "-", query,
-                                            env=env, stdin=ttl.stdout)
-                    self.assertIs(answer.json()["boolean"], True)
-            bad = self.call_onto("exchange", "query", "-", "ASK { ?s ?p ?o }",
-                                 env=env, stdin="<urn:s> <urn:p> [\n", code=2)
-            self.assertEqual(bad.stdout, "")
-            self.assertIn("Invalid Turtle on stdin", bad.stderr)
+                    self.assertIn("ot:verdict ot:entailed", ttl.stdout)
 
 
 if __name__ == "__main__":
