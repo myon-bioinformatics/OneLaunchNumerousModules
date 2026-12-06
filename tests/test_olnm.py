@@ -48,6 +48,45 @@ class TestStructure(unittest.TestCase):
         self.assertNotIn("gp", net)     # origin follows the dial
 
 
+class TestDoctorObservation(unittest.TestCase):
+    def test_one_path_observation_per_tool_and_exact_uv_executable(self):
+        for uv_present in (True, False):
+            with self.subTest(uv_present=uv_present), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp)
+                present = {"python3", "node", "go", "olnm"} | ({"uv"} if uv_present else set())
+                lookups, commands = [], []
+
+                def which(name):
+                    self.assertNotIn(name, lookups)
+                    lookups.append(name)
+                    return str(home / name) if name in present else None
+
+                def run(argv, **kwargs):
+                    commands.append(argv)
+                    self.assertTrue(kwargs["capture_output"])
+                    self.assertTrue(kwargs["text"])
+                    if argv[0] == str(home / "node"):
+                        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+                    return subprocess.CompletedProcess(argv, 0, stdout="1.2.3\n", stderr="")
+
+                with mock.patch.object(olnm.shutil, "which", side_effect=which), \
+                     mock.patch.object(olnm.subprocess, "run", side_effect=run), \
+                     mock.patch.object(olnm.Path, "home", return_value=home), \
+                     mock.patch.object(olnm, "FORGE_STATE", home / "missing-forge"), \
+                     mock.patch.object(olnm, "dial"), contextlib.redirect_stdout(io.StringIO()) as output:
+                    result = olnm.doctor()
+                self.assertEqual(lookups, [*olnm.TOOLS, "olnm"])
+                self.assertEqual(result, {name: name in present for name in olnm.TOOLS})
+                self.assertIn("node: version unavailable", output.getvalue())
+                expected = [[str(home / "node"), "--version"], [str(home / "go"), "version"]]
+                if uv_present:
+                    uv = str(home / "uv")
+                    expected = [[uv, "--version"], *expected,
+                                [uv, "python", "list", "--only-installed", "--managed-python"],
+                                [uv, "tool", "list"]]
+                self.assertEqual(commands, expected)
+
+
 class TestHelpers(unittest.TestCase):
     def test_like_and_grep(self):
         self.assertEqual(olnm.like("uvtets")[0], "uvtest")
