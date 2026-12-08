@@ -454,7 +454,7 @@ uv へのスクリプト登録は不要。保存したファイルはすぐ実�
 uv run --no-project "$OLNM_PY" ls python
 uv run --no-project "$OLNM_PY" calc 6 mul 7
 uv run --no-project "$OLNM_PY" call like '["uvtets"]'
-uv run --no-project --python 3.11 "$OLNM_PY" calc 6 mul 7
+uv run --no-project --python 3.12 "$OLNM_PY" calc 6 mul 7
 ```
 
 `--no-project` は作業中の別プロジェクトの依存解決を避けるため。
@@ -462,7 +462,7 @@ uv run --no-project --python 3.11 "$OLNM_PY" calc 6 mul 7
 完全オフラインなら Python も事前に用意する。
 
 ```sh
-uv run --offline --no-project --python 3.11 "$OLNM_PY" calc 6 mul 7
+uv run --offline --no-project --python 3.12 "$OLNM_PY" calc 6 mul 7
 ```
 
 `--offline` は **uv の通信**を止める。実行する関数や API の通信まで止めるものではない。
@@ -581,7 +581,7 @@ uv tool install 'git+https://github.com/myon-bioinformatics/OneLaunchNumerousMod
 
 ```sh
 export OLNM_SOURCE="$HOME/src/OneLaunchNumerousModules"
-uv init --bare --python 3.11 olnm-demo
+uv init --bare --python 3.12 olnm-demo
 cd olnm-demo
 uv add "$OLNM_SOURCE"
 uv run python -c 'import olnm; olnm.like("uvtets")'
