@@ -12,8 +12,7 @@ macOS では GNU コマンドとの差異があり、PowerShell/cmd からシェ
 Node / Bun / gh / Docker / fzf などは、それを使う関数を実行するときだけ必要。
 
 
-olnm は **One Launch Numerous Modules** の略称（旧称: `OneLinearNumerousMemo`）。
-コマンド名 `olnm`・モジュール名 `olnm.py`・環境変数 `OLNM_*`・設定ディレクトリ `~/.olnm` はそのまま継続する。
+olnm は **One Launch Numerous Modules** の略称。コマンド `olnm`・モジュール `olnm.py`・環境変数 `OLNM_*`・設定ディレクトリ `~/.olnm`。
 
 利用手順の切り替え・再現記録: [olnm 利用・検証ガイド](https://myon-bioinformatics.github.io/OneLaunchNumerousModules/)
 
@@ -46,7 +45,6 @@ olnm は **One Launch Numerous Modules** の略称（旧称: `OneLinearNumerousM
 - [mise：複数言語の共通入口](#mise複数言語の共通入口)
 - [Node・Bun・Rust と作業ディレクトリ](#nodebunrust-と作業ディレクトリ)
 - [olnm 自体の更新](#olnm-自体の更新)
-- [整理した名前](#整理した名前)
 - [ワークフローを検査する（ghlint）](#ワークフローを検査するghlint)
 - [困ったとき](#困ったとき)
 - [検証範囲と再実行](#検証範囲と再実行)
@@ -1104,21 +1102,6 @@ uv の Python 環境に Node/Bun/Rust が自動で含まれるわけでもない
 シェルへ読み込んだ関数は古い定義が残るため、本体更新後に init を再度 eval する。zsh は init zsh。
 `olnm_update` の URL 未設定時もファイル方式／uv tool 方式の次の操作を表示する。
 
-## 整理した名前
-
-同じ仕事をする関数は 1 つにまとめた。旧名を入力すると、タイポ案内が今の名前を表示する（例: `pyjson` → `🤔 pyjson was merged → use: jsonf`）。
-
-| 旧 | 今 | 補足 |
-|---|---|---|
-| `pyjson` / `njson` / `bjson` | `jsonf` | jq があれば jq、なければ Python。どちらも 2 スペース・日本語はそのまま |
-| `pyhash` | `sha` | 複数ファイル可 |
-| `pyepoch` | `epoch` | 引数なしは現在の秒、`epoch 1700000000` は ISO 表記 |
-| `pyv` / `nv` / `bv` | `ver` | 版とパスを表示。`ver node bun` のように絞れる |
-| `nhttp` | `pyhttp` | python3 は必ずあるため |
-| `dpsa` | `dps -a` | |
-| `hubsync` | `hubdial sync` | |
-| `olnm_steps` | `loc py` | |
-
 ## ワークフローを検査する（ghlint）
 
 `ghlint` は今いるリポジトリの `.github/workflows` を `nagoyaction actionlint` で検査する（`python3 "$OLNM_PY" actionlint` と同じ）。NagoyAction の導入は hub と共通。
@@ -1185,7 +1168,7 @@ uv の参照先：[scripts](https://docs.astral.sh/uv/guides/scripts/)・[tools]
 
 olnm.py の SHELL 内で関数の直前に `# <絵文字> 名前: 説明` を 1 行。🌍 を書くと offline / local で停止する。
 実装を増減したら `python3 scripts/update_readme.py` でシェル関数の全件表を作り直し、件数も更新する（表とソースが違うとテストが失敗する）。
-同じ仕事をする関数がすでにあれば、新しい名前を足さずその関数を広げる。まとめて消した名前は olnm.py の `_MOVED` に行き先を書く。実行時の最新一覧は ls / call public / call entries。
+同じ仕事をする関数がすでにあれば、新しい名前を足さずその関数を広げる。まとめて消した名前は残さない（タイポ案内が近い名前を出す）。実行時の最新一覧は ls / call public / call entries。
 
 ## Python API 全件
 

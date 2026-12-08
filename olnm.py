@@ -656,16 +656,8 @@ def _print_rows(rows: list[dict]) -> list[dict]:
     return rows
 
 
-# names merged into another one-liner: the typo hint says where they went
-_MOVED = {"pyjson": "jsonf", "njson": "jsonf", "bjson": "jsonf", "pyhash": "sha", "pyepoch": "epoch", "pyv": "ver python3", "nv": "ver node npm",
-          "bv": "ver bun", "nhttp": "pyhttp", "dpsa": "dps -a", "hubsync": "hubdial sync", "olnm_steps": "loc py"}
-
-
 def like(word: str, hint: bool = False, n: int = 6) -> list[str]:
     """Closest names: substring hits first, then difflib similarity ≥0.5."""
-    if hint and word in _MOVED:
-        print(f"🤔 {word} was merged → use: {_MOVED[word]}")
-        return [_MOVED[word].split()[0]]
     pool = names()
     hits = [x for x in pool if word.lower() in x.lower() and x != word]
     hits += [x for x in _spelling_matches(word, pool, n) if x not in hits]

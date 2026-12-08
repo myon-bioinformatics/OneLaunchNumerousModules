@@ -207,16 +207,14 @@ class TestOneNamePerJob(unittest.TestCase):
     def setUp(self):
         reset_forge()
 
-    def test_removed_names_are_gone_and_the_hint_names_the_replacement(self):
-        for old, new in olnm._MOVED.items():
+    def test_removed_names_are_gone(self):
+        for old in ("pyjson", "njson", "bjson", "pyhash", "pyepoch", "pyv", "nv", "bv", "nhttp", "dpsa", "hubsync", "olnm_steps"):
             with self.subTest(old=old):
                 self.assertNotIn(old, olnm.names())
-                self.assertIn(new.split()[0], olnm.names())
+        for survivor in ("jsonf", "sha", "epoch", "ver", "pyhttp", "dps", "hubdial", "loc"):
+            self.assertIn(survivor, olnm.names())
         r = bash("pyjson; echo rc=$?")
-        self.assertIn("pyjson was merged → use: jsonf", r.stderr)
         self.assertIn("rc=127", r.stdout)
-        r = run_cli(PY, "run", "dpsa", env=utf8_child_env(os.environ))
-        self.assertEqual((r.returncode, r.stderr.strip()), (127, "🤔 dpsa was merged → use: dps -a"))
 
     def test_jsonf_output_is_the_same_with_and_without_jq(self):
         want = '{\n  "あ": [\n    1\n  ]\n}\n'
