@@ -7,6 +7,7 @@ from tests.cli_support import fleet_check as fleet
 ROOT = Path(__file__).resolve().parents[1]
 ACCEPTED = {
     "vendor/fleet_check.py",
+    "AGENTS.md",  # 📜 the parent's canonical template
     "vendor/cli_args.py",
     "vendor/cli_args-LICENSE",
 }  # 🔁 locked destinations; they follow main
@@ -16,6 +17,7 @@ class VendorLock(unittest.TestCase):
     def test_fleet_check_is_the_accepted_parent_commit(self):
         fleet.check_lock(ROOT, sources={
             "vendor/fleet_check.py": (fleet.PARENT, "tools/fleet_check.py"),
+            "AGENTS.md": (fleet.PARENT, "templates/AGENTS.md"),
             "vendor/cli_args.py": ("myon-bioinformatics/cli_args", "cli_args.py"),
             "vendor/cli_args-LICENSE": ("myon-bioinformatics/cli_args", "LICENSE"),
         })
