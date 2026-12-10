@@ -392,6 +392,27 @@ class TestBundledYourself(unittest.TestCase):
         self.assertEqual(result.json()['schema_version'],1)
         self.assertFalse((self.work/'state').exists())
 
+    def test_full_version_report_observes_git_once(self):
+        # Exercise the standalone consumer, with one trusted local fake Git.
+        bindir = self.work / 'bin'
+        bindir.mkdir()
+        calls = self.work / 'git-calls'
+        git = bindir / 'git'
+        git.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$OLNM_TEST_GIT_CALLS"\nprintf "git version 2.38.0\\n"\n')
+        git.chmod(0o755)
+        env = dict(self.env, PATH=str(bindir), OLNM_TEST_GIT_CALLS=str(calls))
+        result = run_cli(self.source, 'yourself', '--versions', '--no-network',
+                         '--no-probes', '--format', 'json', cwd=self.work,
+                         env=utf8_child_env(env), timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = result.json()
+        observed = next(row for row in report['commands'] if row['name'] == 'git')
+        self.assertEqual(observed['version'], '2.38.0')
+        self.assertEqual(observed['status'], 'measured')
+        self.assertEqual(report['runtimes']['git'], {
+            'version': '2.38.0', 'status': 'measured', 'merge_tree_write_tree': True})
+        self.assertEqual(calls.read_text().splitlines(), ['--version'])
+
     def test_api_without_args_is_default_upstream_main_and_returns_exit_code(self):
         entry=mock.Mock(return_value=0)
         with mock.patch.object(olnm,'_yourself_namespace',return_value={'main':entry}):
