@@ -366,15 +366,17 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         # then use the same isolated cache without another network resolution.
         dial = Path(env["DIAL_FILE"])
         dial.write_text("3\n")
-        def call(*args, code=0):
+        def call(*args, code=0, stdin=None):
             result = run_cli(ROOT / "olnm.py", *args, cwd=self.root, env=env,
-                             python_options=("-S", "-B"), timeout=180)
+                             python_options=("-S", "-B"), timeout=180, stdin=stdin)
             self.assertFalse(result.timed_out or result.output_limited, result.stderr)
             self.assertEqual(result.returncode, code, result.stdout + result.stderr)
             return result
         self.assertIn("squad", call("erroroadrunner", "--help").stdout)
+        call("pythdragoras", "--help")
         dial.write_text("0\n")
         self.assertIn("squad", call("erroroadrunner", "--help").stdout)
+        self._replay_harvested_diagnostics(call, env)
         # A successful command stays on the sentinel's light STOP path.
         sentinel = ("erroroadrunner", "run", "--offline", "--squads", "none",
                     "--format", "short", "--")
@@ -479,6 +481,216 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             "expanded_bytes": len(expanded), "compacted_bytes": len(final),
             "persistent_json": 0, "persistent_jsonl": 1,
         }, sort_keys=True), flush=True)
+
+    def _replay_harvested_diagnostics(self, call, env):
+        """Historical evidence, never a live failure or a remote retry."""
+        from hashlib import sha256
+        from unittest.mock import patch
+
+        checkout = ROOT / ".olnm-live/eorr-harvest"
+        revision = "b32d40a05f956dc1896ef0c9bb8879025fe2ed36"
+        parent = "f25d320e0ae6ce6ec558e56282678c1eec13ee3a"
+        manifest = "tests/fixtures/corpus.jsonl"
+
+        def git(*args):
+            result = cli_args.run_command(cli_args.Command(("git", *args)),
+                                          cwd=checkout, env=env, timeout=30, check=True)
+            return result.stdout
+
+        self.assertEqual(git("rev-parse", "HEAD").strip(), revision)
+        self.assertEqual(git("rev-parse", "HEAD^1").strip(), parent)
+        delta = git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=0",
+                    parent, revision, "--", manifest).splitlines()
+        self.assertFalse(any(line.startswith("-") and not line.startswith("--- ") for line in delta))
+        additions = [json.loads(line[1:]) for line in delta
+                     if line.startswith("+") and not line.startswith("+++ ")]
+        self.assertEqual(len(additions), 176)
+        self.assertTrue(all(row.get("format") == "junit-xml" and "xml" in row
+                            and "data" not in row for row in additions))
+        # Use only the XML projection; no special treatment of a producing repository.
+        ids = [row["id"] for row in additions]
+        self.assertEqual(len(set(ids)), len(ids))
+        self.assertEqual(len({(r["repo"], r["run_id"], r["artifact_id"], r["source_file"])
+                              for r in additions}), len(additions))
+        self.assertEqual(len({r["repo"] for r in additions}), 29)
+
+        # Reuse the provider's independent golden expectations and SHA checks
+        # in one isolated process; do not start a process for every case.
+        nodes = [f"tests/test_corpus.py::test_junit_corpus_golden[{i}]" for i in ids]
+        golden = run_cli("pytest", "-q", "-p", "no:cacheprovider", *nodes,
+                         cwd=checkout, env=env, python_options=("-B", "-m"), timeout=180)
+        self.assertFalse(golden.timed_out or golden.output_limited, golden.stderr)
+        self.assertEqual(golden.returncode, 0, golden.stdout + golden.stderr)
+
+        # Reuse NagoyAction's pinned CCCC vendor and EoRR's vendored Ironmate.
+        cccc = cli_args.load_vendored("olnm_live_harvest_cccc",
+                                       self.nagoya.parent / "vendor/cacherecycle.py")
+        corpus = (checkout / "tests/fixtures/junit_corpus").resolve()
+        with patch.object(sys, "path", [str(checkout), *sys.path]):
+            from errlib.corpus import read_corpus_rows
+            from errlib.squad import parse_junit_failure_records, records_to_normalized_errors
+            from errlib.triage import parse_junit_file
+            from errlib.xml_structure import MAX_XML_BYTES
+
+            xml_rows = read_corpus_rows(checkout / manifest, kind="xml")
+            registered = {row["id"]: row for row in xml_rows}
+            self.assertEqual(len(registered), len(xml_rows))
+            self.assertEqual([registered[i] for i in ids], additions)
+            aoi = [r for r in additions if r["repo"] == "myon-bioinformatics/Aoi"
+                   and r["run_id"] == 48775074258]
+            self.assertEqual(len(aoi), 2)
+            target = next(r for r in aoi if r["source_file"] == "pytest-3.15.xml")
+            self.assertEqual(target["artifact_id"], 16517844374)
+            self.assertEqual(target["sha256"], "e590875e4b06df91bce4b6716d498f7d1c319c32e8a074269febb64eb0c753da")
+
+            with tempfile.TemporaryDirectory(prefix="harvest-replay-", dir=self.root) as directory:
+                temporary = Path(directory)
+                restored_cases = temporary / "cases"
+                restored_cases.mkdir()
+                raw_bytes = compressed_bytes = classified = unknown = 0
+                aoi_reports = None
+                for row in additions:
+                    with self.subTest(evidence=row["id"]):
+                        self.assertEqual(row["xml"], f"cases/{row['id']}.xml")
+                        source = (corpus / row["xml"]).resolve(strict=True)
+                        self.assertTrue(source.is_relative_to(corpus))
+                        with source.open("rb") as stream:
+                            raw = stream.read(MAX_XML_BYTES + 1)
+                        self.assertLessEqual(len(raw), MAX_XML_BYTES)
+                        self.assertEqual(sha256(raw).hexdigest(), row["sha256"])
+                        # Parse strictly before the record parser can return
+                        # an empty list for an unreadable file.
+                        document = parse_junit_file(source)
+                        original = parse_junit_failure_records(source)
+                        errors = records_to_normalized_errors(original)
+                        self.assertEqual(len(errors), len(original))
+                        classified += bool(original)
+                        unknown += not original
+                        for record in errors:
+                            self.assertTrue(record["test_id"] and record["error_type"] and record["signature"])
+
+                        restored = restored_cases / source.name
+                        try:
+                            with cccc.temporary_compressed(max_bytes=MAX_XML_BYTES) as packed:
+                                packed.write(raw)
+                                self.assertEqual((packed.sha256, packed.size), (row["sha256"], len(raw)))
+                                raw_bytes += packed.size
+                                compressed_bytes += packed.compressed_size
+                                with packed.restore() as stream:
+                                    decoded = stream.read(MAX_XML_BYTES + 1)
+                                self.assertEqual(decoded, raw)
+                                restored.write_bytes(decoded)
+                            parse_junit_file(restored)
+                            replayed = parse_junit_failure_records(restored)
+                            self.assertEqual(replayed, original)
+                            self.assertEqual(records_to_normalized_errors(replayed), errors)
+
+                            if row == target:
+                                suite = document.find("testsuite")
+                                self.assertIsNotNone(suite)
+                                self.assertEqual(tuple(suite.attrib[k] for k in
+                                                       ("tests", "failures", "errors", "skipped")),
+                                                 ("1946", "1", "0", "4"))
+                                self.assertEqual(len(original), 1)
+                                record = original[0]
+                                self.assertEqual(record["test_id"],
+                                    "tests.test_survey_third_party::test_committed_inventory_matches_the_tree")
+                                self.assertEqual(record["error_type"], "AssertionError")
+                                self.assertIn("inventory diff", record["message"])
+                                self.assertEqual(errors[0]["kind"], "assertion")
+                                with source.open("rb") as stream:
+                                    with self.assertRaises(cccc.IntegrityError):
+                                        cccc.verify_stream(stream, sha256="0" * 64, size=len(raw))
+                                # Actual OLNM -> NagoyAction -> EoRR evidence mode.
+                                # Diagnosing a historical failure is successful execution.
+                                definition = temporary / "historical.toml"
+                                body = 'name = "historical-diagnosis"\nfailure_policy = "collect"\n'
+                                paths = []
+                                for label, xml in (("original", source), ("restored", restored)):
+                                    report = temporary / f"{label}.json"
+                                    paths.append(report)
+                                    command = [sys.executable, "-S", "-B", str(ROOT / "olnm.py"),
+                                               "erroroadrunner", "squad", "--junit", str(xml),
+                                               "--offline", "--squads", "none", "--format", "short",
+                                               "--project-root", str(temporary), "--report-json", str(report)]
+                                    body += ("\n[[step]]\nname = " + json.dumps(label)
+                                             + "\nneeds = " + json.dumps([] if label == "original" else ["original"])
+                                             + "\nrun = " + json.dumps(command)
+                                             + "\ntimeout_seconds = 60\n")
+                                definition.write_text(body, encoding="utf-8")
+                                # Collect mode requires explicit dependency receipts
+                                # and streamed child logs. The diagnostic children
+                                # already receive --offline; this is not a network
+                                # step or a request to reuse a historical CI verdict.
+                                ledger = temporary / "historical.jsonl"
+                                plan = call("nagoyaction", "show", definition, "--json").json()
+                                self.assertEqual([step["name"] for step in plan["steps"]],
+                                                 ["original", "restored"])
+                                self.assertEqual([step["needs"] for step in plan["steps"]],
+                                                 [[], ["original"]])
+                                self.assertFalse(any(step["network"] for step in plan["steps"]))
+                                call("nagoyaction", "run", definition, "--ledger", ledger)
+                                observations = [json.loads(line) for line in ledger.read_bytes().split(b"\n") if line]
+                                self.assertEqual(observations[0]["kind"], "plan")
+                                self.assertEqual(observations[0]["plan"], plan)
+                                self.assertEqual(len(observations), 5)
+                                self.assertEqual([row["status"] for row in observations[1:]],
+                                                 ["started", "completed", "started", "completed"])
+                                self.assertEqual([row["step"] for row in observations[1:]],
+                                                 ["original", "original", "restored", "restored"])
+                                self.assertEqual({row["run_id"] for row in observations},
+                                                 {observations[0]["run_id"]})
+                                self.assertEqual([row["effective_exit_code"] for row in observations[1:]
+                                                  if row["status"] == "completed"], [0, 0])
+                                aoi_reports = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+                                for report in aoi_reports:
+                                    self.assertEqual(report["schema"], "sentinel-report/v1")
+                                    self.assertEqual(report["mode"], "evidence")
+                                    self.assertIsNone(report["outcome"]["exit_code"])
+                                    self.assertIsNone(report["outcome"]["raw_exit_code"])
+                                    self.assertEqual(report["command"]["argv"], [])
+                                    self.assertEqual(len(report["records"]), 1)
+                                    self.assertEqual(report["records"][0]["test_id"], record["test_id"])
+                                    self.assertEqual(report["records"][0]["error_type"], "AssertionError")
+                                for field in ("records", "groups", "top_causes", "matrix"):
+                                    self.assertEqual(aoi_reports[0].get(field), aoi_reports[1].get(field), field)
+                        finally:
+                            restored.unlink(missing_ok=True)
+
+                self.assertIsNotNone(aoi_reports)
+                self.assertEqual(classified + unknown, 176)
+                # Missing evidence is not a zero-failure report.
+                missing = temporary / "not-collected.xml"
+                invalid_report = temporary / "unobserved.json"
+                call("erroroadrunner", "squad", "--junit", missing, "--offline",
+                     "--squads", "none", "--report-json", invalid_report, code=2)
+                self.assertFalse(invalid_report.exists())
+                verdicts = call("pythdragoras", "conditions", stdin=json.dumps({
+                    "facts": {"verified_payloads": classified + unknown,
+                              "historical_inventory_mismatch": True, "harvest_coverage_complete": False},
+                    "conditions": {
+                        "payloads_verified": {"col": "verified_payloads", "op": "==", "value": 176},
+                        "historical_failure": {"col": "historical_inventory_mismatch", "op": "==", "value": True},
+                        "current_failure": {"col": "current_ci_failed", "op": "==", "value": True},
+                        "harvest_complete": {"col": "harvest_coverage_complete", "op": "==", "value": True},
+                        "complete_run_coverage": {"col": "all_expected_reports_observed", "op": "==", "value": True},
+                        "missing_report_passed": {"col": "missing_report_passed", "op": "==", "value": True},
+                    },
+                })).json()
+                self.assertEqual(verdicts, {"payloads_verified": True, "historical_failure": True,
+                                            "current_failure": None, "harvest_complete": False,
+                                            "complete_run_coverage": None,
+                                            "missing_report_passed": None})
+                self.assertEqual(git("status", "--porcelain", "--untracked-files=no"), "")
+                print("OLNM_HISTORICAL_DIAGNOSTICS " + json.dumps({
+                    "corpus_revision": revision, "parent_revision": parent,
+                    "historical_entries": 176, "repositories": 29,
+                    "classified_entries": classified, "detail_unobserved_entries": unknown,
+                    "raw_bytes": raw_bytes, "compressed_bytes": compressed_bytes,
+                    "current_ci_failed": None, "harvest_coverage_complete": False,
+                    "complete_run_coverage": None,
+                    "remote_rerun_performed": False,
+                }, sort_keys=True), flush=True)
 
     def test_workflow_policy_finding_is_not_lost_by_oneliner(self):
         """Use the provider's actual failure status and YAML reader, not a second parser."""

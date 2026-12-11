@@ -76,6 +76,27 @@ jobs:
             /nagoyalib/
             /vendor/cacherecycle.py
           sparse-checkout-cone-mode: false
+      - name: Checkout EoRR #206 historical corpus and canonical observers
+        if: github.event_name != 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/Err-o-RoadRunner
+          ref: b32d40a05f956dc1896ef0c9bb8879025fe2ed36 # #206, not mutable harvest/main
+          path: .olnm-live/eorr-harvest
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: |
+            /errlib/
+            /erroroadrunner.py
+            /pyproject.toml
+            /scripts/cli_support.py
+            /vendor/cli_args.py
+            /tests/support.py
+            /tests/test_corpus.py
+            /tests/fixtures/corpus.jsonl
+            /tests/fixtures/junit_corpus/
+            /tests/fixtures/failure_suite/empty_root/
+          sparse-checkout-cone-mode: false
       - name: Checkout verified gh_identity for read-only fleet discovery
         if: github.event_name != 'push'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
