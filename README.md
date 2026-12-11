@@ -1193,7 +1193,7 @@ uv の Python 環境に Node/Bun/Rust が自動で含まれるわけでもない
 GitHub に届かない閉域網でも止まらず、検査できなかった項目を `[skip]` と表示する。`ghlint --strict` は検査できないものを失敗にする。
 `hub bundle` で持ち込んだ `nagoyaction.py` を `NAGOYACTION` に指定しても使える（clone や uv ツールと同じ 1 ファイル）。
 
-既存の TOML は `olnm nagoyaction doctor pipeline.toml`、`olnm nagoyaction show pipeline.toml --json`、`olnm nagoyaction run pipeline.toml --dry-run` でそのまま調査できる。実行時は明示的に `--dry-run` を外す。CI の独立した横断検証は gh_identity の公開リポジトリ一覧と固定 SHA の workflow blob を使い、OLNM の `run ghlint --rfp` 経由で NagoyAction/xprobe に委譲する。既存 CI の PR・日次 schedule で読み取り専用検証し、既存 JUnit 成果物内の `workflow-fleet.jsonl` に検査範囲・未検証・実際の RFP 指摘を保存する。通常 CI では同じ unittest テスト群を pytest で一度だけ実行し、native JUnit と既存の failure-identity を維持する。ローカルの unittest 入口と follow-main の独立検査は変更しない。GitHub Actions 固有の権限・サービス・公開・トリガーや全実機能の再実行とは区別する。
+既存の TOML は `olnm nagoyaction doctor pipeline.toml`、`olnm nagoyaction show pipeline.toml --json`、`olnm nagoyaction run pipeline.toml --dry-run` でそのまま調査できる。実行時は明示的に `--dry-run` を外す。CI の独立した横断検証は gh_identity の公開リポジトリ一覧と固定 SHA の workflow blob を使い、OLNM の `run ghlint --rfp` 経由で NagoyAction/xprobe に委譲する。リポジトリごとの独立した読取・検査を最大4並列にし、一覧順に単一の JSONL へ記録する。各工程の `timing_ns` と並列数を同じ記録に含め、異常時も他のリポジトリの検査を継続する。キャッシュヒットが実測0件だった同一監査内 blob キャッシュは再導入せず、全ファイルの同一性確認と RFP 検査を維持する。既存 CI の PR・日次 schedule で読み取り専用検証し、既存 JUnit 成果物内の `workflow-fleet.jsonl` に検査範囲・未検証・実際の RFP 指摘を保存する。通常 CI では同じ unittest テスト群を pytest で一度だけ実行し、native JUnit と既存の failure-identity を維持する。ローカルの unittest 入口と follow-main の独立検査は変更しない。GitHub Actions 固有の権限・サービス・公開・トリガーや全実機能の再実行とは区別する。
 
 ## 困ったとき
 

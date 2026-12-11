@@ -4,6 +4,8 @@ import os
 import sys
 from pathlib import Path
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from time import perf_counter_ns
 import unittest
 
 from tests.test_delegation import ROOT, run_cli
@@ -144,7 +146,7 @@ class TestLiveWorkflowFleet(unittest.TestCase):
 
     def inspect(self, target, *prefix):
         result = self.invoke(ROOT / "olnm.py", *prefix, "--rfp", "--root", target,
-                             "--xprobe-source", self.xprobe)
+                             "--xprobe-source", self.xprobe, cwd=target)
         report = result.json()
         self.assertEqual(report["schema"], "nagoyaction-rfp-workflow/1")
         self.assertEqual(result.returncode, 0 if report["ok"] else 1, result.stderr)
@@ -167,76 +169,165 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self.assertEqual(direct.json(), delegated.json())
         self.assertEqual(delegated.json()["rows"][0]["repository"], "ONTO")
 
-    def test_all_public_workflow_definitions_through_existing_oneliner(self):
-        """One inventory, exact blobs, one RFP inspection per public checkout."""
+    def _inspect_public_workflow(self, row):
+        """Inspect a single immutable repository snapshot in an isolated directory."""
         owner = "myon-bioinformatics"
-        inventory = self.ghi.list_owner_repositories(owner, include_forks=True, transport="urllib")
+        repo = row["full_name"]
+        record = {"repository": repo, "repository_id": row["repository_id"],
+                  "status": "unverified", "workflows": [], "timing_ns": {}}
+        timing = record["timing_ns"]
+        start = perf_counter_ns()
+        phase = start
+        error_text = None
+        try:
+            self.assertEqual(repo.split("/")[0], owner)
+            self.assertFalse(row["archived"])
+            commit = self.ghi.resolve_ref(repo, row["default_branch"], transport="urllib")["sha"]
+            self.assertRegex(commit, r"^[0-9a-f]{40}$")
+            record["commit"] = commit
+            entries = self.ghi.request("GET", f"repos/{repo}/contents/.github/workflows?ref={commit}",
+                                       transport="urllib")
+            # A capped directory response cannot establish complete coverage.
+            self.assertTrue(isinstance(entries, list) and 0 < len(entries) < 1000)
+            timing["resolve_and_inventory"] = perf_counter_ns() - phase
+            phase = perf_counter_ns()
+            target = self.root / str(row["repository_id"])
+            directory = target / ".github/workflows"
+            directory.mkdir(parents=True)
+            names = set()
+            for entry in entries:
+                name = entry["name"]
+                if not name.endswith((".yml", ".yaml")):
+                    continue
+                self.assertTrue(Path(name).name == name and name not in names)
+                self.assertEqual(entry["type"], "file")
+                names.add(name)
+                path = ".github/workflows/" + name
+                self.assertEqual(entry["path"], path)
+                source = self.ghi.remote_file(repo, path, commit)
+                self.assertEqual(source["commit"], commit)
+                self.assertEqual(source["repository"], repo)
+                self.assertEqual(source["path"], path)
+                self.assertEqual(source["blob_sha"], entry["sha"])
+                self.assertFalse(source["binary"])
+                (directory / name).write_bytes(source["text"].encode("utf-8"))
+                record["workflows"].append({"path": path, "blob_sha": source["blob_sha"]})
+            self.assertTrue(names)
+            timing["fetch"] = perf_counter_ns() - phase
+            phase = perf_counter_ns()
+            result = self.inspect(target, "run", "ghlint")
+            record["rfp"] = result
+            self.assertEqual(result["checked"], len(names))
+            self.assertFalse(any(f["code"] == "unverified" for f in result["findings"]))
+            timing["inspect"] = perf_counter_ns() - phase
+            # Policy findings remain evidence, rather than a transport failure.
+            if repo == owner + "/myon-bioinformatics.github.io":
+                phase = perf_counter_ns()
+                path = "pipelines/pages-browser-modules.toml"
+                source = self.ghi.remote_file(repo, path, commit)
+                definition = target / path
+                definition.parent.mkdir(exist_ok=True)
+                definition.write_bytes(source["text"].encode("utf-8"))
+                args = ("show", definition, "--json")
+                direct = self.invoke(self.nagoya, *args, cwd=target)
+                delegated = self.invoke(ROOT / "olnm.py", "nagoyaction", *args, cwd=target)
+                self.assertEqual((direct.returncode, delegated.returncode), (0, 0), delegated.stderr)
+                self.assertEqual(direct.json(), delegated.json())
+                record["pipeline"] = {"path": path, "blob_sha": source["blob_sha"],
+                                      "show_equal": True, "executed": False}
+                timing["pipeline_show"] = perf_counter_ns() - phase
+            record["status"] = "inspected"
+        except Exception as error:
+            record["status"] = "unverified"
+            record["error_type"] = type(error).__name__
+            record["error_code"] = getattr(error, "code", None)
+            error_text = f"{repo}: {type(error).__name__}: {error}"
+        finally:
+            timing["elapsed"] = perf_counter_ns() - start
+        return record, error_text
+
+    def test_all_public_workflow_definitions_through_existing_oneliner(self):
+        """One inventory, exact blobs, bounded independent inspection per repository."""
+        inventory = self.ghi.list_owner_repositories("myon-bioinformatics", include_forks=True,
+                                                     transport="urllib")
         self.assertTrue(inventory["complete"] and inventory["repositories"])
+        rows = inventory["repositories"]
+        # Disjoint output directories are a precondition for parallel work.
+        ids = [row["repository_id"] for row in rows]
+        names = [row["full_name"].casefold() for row in rows]
+        self.assertTrue(all(type(value) is int and value > 0 for value in ids))
+        self.assertEqual(len(set(ids)), len(rows))
+        self.assertEqual(len(set(names)), len(rows))
         failures = []
         report_path = ROOT / "reports/workflow-fleet.jsonl"
         report_path.parent.mkdir(exist_ok=True)
-        with report_path.open("x", encoding="utf-8") as evidence:
-            for row in inventory["repositories"]:
-                repo = row["full_name"]
-                record = {"repository": repo, "repository_id": row["repository_id"],
-                          "status": "unverified", "workflows": []}
-                try:
-                    self.assertEqual(repo.split("/")[0], owner)
-                    self.assertFalse(row["archived"])
-                    commit = self.ghi.resolve_ref(repo, row["default_branch"], transport="urllib")["sha"]
-                    self.assertRegex(commit, r"^[0-9a-f]{40}$")
-                    record["commit"] = commit
-                    entries = self.ghi.request("GET", f"repos/{repo}/contents/.github/workflows?ref={commit}",
-                                               transport="urllib")
-                    # The Contents API is bounded at 1000 entries. Do not claim coverage on truncation.
-                    self.assertTrue(isinstance(entries, list) and 0 < len(entries) < 1000)
-                    target = self.root / str(row["repository_id"])
-                    directory = target / ".github/workflows"
-                    directory.mkdir(parents=True)
-                    names = set()
-                    for entry in entries:
-                        name = entry["name"]
-                        if not name.endswith((".yml", ".yaml")):
-                            continue
-                        self.assertTrue(Path(name).name == name and name not in names)
-                        self.assertEqual(entry["type"], "file")
-                        names.add(name)
-                        path = ".github/workflows/" + name
-                        self.assertEqual(entry["path"], path)
-                        source = self.ghi.remote_file(repo, path, commit)
-                        self.assertEqual(source["blob_sha"], entry["sha"])
-                        self.assertFalse(source["binary"])
-                        (directory / name).write_bytes(source["text"].encode("utf-8"))
-                        record["workflows"].append({"path": path, "blob_sha": source["blob_sha"]})
-                    self.assertTrue(names)
-                    result = self.inspect(target, "run", "ghlint")
-                    record["rfp"] = result
-                    self.assertEqual(result["checked"], len(names))
-                    self.assertFalse(any(f["code"] == "unverified" for f in result["findings"]))
-                    record["status"] = "inspected"
-                    # Existing policy findings are evidence, not a failure of the OLNM transport.
-                    # Compare one real TOML without running another repository's build.
-                    if repo == owner + "/myon-bioinformatics.github.io":
-                        path = "pipelines/pages-browser-modules.toml"
-                        source = self.ghi.remote_file(repo, path, commit)
-                        definition = target / path
-                        definition.parent.mkdir(exist_ok=True)
-                        definition.write_bytes(source["text"].encode("utf-8"))
-                        args = ("show", definition, "--json")
-                        direct = self.invoke(self.nagoya, *args)
-                        delegated = self.invoke(ROOT / "olnm.py", "nagoyaction", *args)
-                        self.assertEqual((direct.returncode, delegated.returncode), (0, 0), delegated.stderr)
-                        self.assertEqual(direct.json(), delegated.json())
-                        record["pipeline"] = {"path": path, "blob_sha": source["blob_sha"],
-                                              "show_equal": True, "executed": False}
-                except Exception as error:
-                    record["status"] = "unverified"
-                    record["error_type"] = type(error).__name__
-                    record["error_code"] = getattr(error, "code", None)
-                    failures.append(f"{repo}: {type(error).__name__}: {error}")
+        started = perf_counter_ns()
+        workers = min(4, len(rows))
+        # All workers are read-only apart from their distinct private target.
+        # Use the standard executor and a single ordered writer. A failure in
+        # one repository cannot suppress observations of unrelated ones.
+        with report_path.open("x", encoding="utf-8") as evidence, \
+                ThreadPoolExecutor(max_workers=workers) as pool:
+            results = pool.map(self._inspect_public_workflow, rows)
+            for expected, (record, error) in zip(rows, results, strict=True):
+                self.assertEqual(record["repository_id"], expected["repository_id"])
+                record["workers"] = workers
+                if error is not None:
+                    failures.append(error)
                 evidence.write(json.dumps(record, ensure_ascii=False) + "\n")
                 evidence.flush()
+        # Timing is diagnostic, never a pass threshold. Per-repository phase
+        # timings are preserved in the existing JSONL, including failure rows.
+        print("OLNM_FLEET_TIMING " + json.dumps({
+            "repositories": len(rows), "workers": workers,
+            "elapsed_ns": perf_counter_ns() - started, "unverified": len(failures),
+        }, sort_keys=True), flush=True)
         self.assertFalse(failures, "\n".join(failures))
+
+    def test_parallel_inspection_keeps_independent_failure_evidence(self):
+        """Use two disjoint fixtures and the same worker; no external requests."""
+        from threading import Barrier
+        from unittest.mock import patch
+
+        good = {"full_name": "myon-bioinformatics/fixture-good", "repository_id": 101,
+                "default_branch": "main", "archived": False}
+        bad = {"full_name": "myon-bioinformatics/fixture-bad", "repository_id": 102,
+               "default_branch": "main", "archived": False}
+        barrier = Barrier(2)
+        commit = "a" * 40
+        blob = "b" * 40
+        path = ".github/workflows/ci.yml"
+        entries = [{"name": "ci.yml", "path": path, "type": "file", "sha": blob}]
+
+        def resolve(repo, branch, **kwargs):
+            # Both workers must reach this boundary; a sequential path fails.
+            barrier.wait(timeout=5)
+            return {"sha": commit}
+
+        def fetch(repo, name, ref):
+            return {"commit": ref, "repository": repo, "path": name,
+                    "blob_sha": blob if repo == good["full_name"] else "c" * 40,
+                    "binary": False, "text": "name: fixture\n"}
+
+        with patch.object(self.ghi, "resolve_ref", side_effect=resolve), \
+                patch.object(self.ghi, "request", return_value=entries), \
+                patch.object(self.ghi, "remote_file", side_effect=fetch), \
+                patch.object(self, "inspect", return_value={"checked": 1, "findings": []}) as inspect, \
+                ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(self._inspect_public_workflow, [good, bad]))
+        (first, first_error), (second, second_error) = results
+        self.assertEqual(first["status"], "inspected")
+        self.assertIsNone(first_error)
+        self.assertEqual(second["status"], "unverified")
+        self.assertIsNotNone(second_error)
+        self.assertEqual(second["error_type"], "AssertionError")
+        self.assertEqual(inspect.call_count, 1)
+        self.assertEqual(first["workflows"], [{"path": path, "blob_sha": blob}])
+        self.assertEqual(second["workflows"], [])
+        self.assertTrue((self.root / "101" / path).is_file())
+        self.assertFalse((self.root / "102" / path).exists())
+        self.assertGreater(first["timing_ns"]["elapsed"], 0)
+        self.assertGreater(second["timing_ns"]["elapsed"], 0)
 
     def test_real_pipeline_and_failure_preserve_the_process_contract(self):
         """A real NagoyAction execution, not just a fake argv test or dry-run."""
