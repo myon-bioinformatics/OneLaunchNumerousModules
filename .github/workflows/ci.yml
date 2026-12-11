@@ -103,6 +103,18 @@ jobs:
             /vendor/
             /tests/js/
           sparse-checkout-cone-mode: false
+      - name: Checkout verified parent fleet planner
+        if: github.event_name != 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/myon-bioinformatics
+          ref: afa99d645c68802fd31c135e59b66777a13c946d
+          path: .olnm-live/parent
+          persist-credentials: false
+          sparse-checkout: |
+            /tools/
+            /vendor/
+          sparse-checkout-cone-mode: false
       - name: Restore xprobe's existing locked reader tools
         if: github.event_name != 'push'
         run: npm ci --prefix .olnm-live/xprobe/tests/js --no-audit --no-fund
