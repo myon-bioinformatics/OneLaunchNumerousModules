@@ -112,6 +112,19 @@ class ForgeDelegationTest(unittest.TestCase):
         self.assertIn("rc=7", result.stdout, result.stderr)
         self.assertEqual(self.forwarded(), ["actionlint", "--all", "--repeat", "3"])
 
+    def test_pipeline_commands_forward_without_a_second_parser_or_lock(self):
+        args = ("run", "pipeline with spaces.toml", "--dry-run", "-v", "value=日本語 $literal")
+        result = self.olnm("nagoyaction", *args)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual(self.forwarded(), list(args))
+        self.assertEqual(self.olnm("nagoyaction", "--help").returncode, 7)
+        self.assertEqual(self.forwarded(), ["--help"])
+        command = f'eval "$(python3 {ROOT / "olnm.py"} init bash)"' + '\nolnm nagoyaction show "pipeline with spaces.toml" --json'
+        result = subprocess.run(["bash", "-c", command], env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual(self.forwarded(), ["show", "pipeline with spaces.toml", "--json"])
+        self.assertEqual(self.olnm("nagoyaction", "doctor", "missing.toml", PATH="/usr/bin:/bin").returncode, 127)
+
     def test_actionlint_without_nagoyaction(self):
         result = self.olnm("actionlint", PATH="/usr/bin:/bin")
         self.assertEqual(result.returncode, 127)

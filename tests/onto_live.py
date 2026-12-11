@@ -1,15 +1,20 @@
-"""Live pinned ONTO smoke tests, invoked explicitly by CI, not offline discovery."""
+"""Live pinned provider smoke and read-only workflow fleet tests, explicitly invoked by CI."""
 import json
 import os
+import sys
 from pathlib import Path
 import tempfile
 import unittest
 
 from tests.test_delegation import ROOT, run_cli
+from tests.cli_support import cli_args, utf8_child_env
 
 
 class TestLiveOnto(unittest.TestCase):
     def call_onto(self, *args, env=None, stdin=None, code=0):
+        env = dict(os.environ if env is None else env)
+        for key in ("GH_TOKEN", "GITHUB_TOKEN"):
+            env.pop(key, None)
         result = run_cli(ROOT / "olnm.py", "onto", *args, cwd=ROOT,
                          env=env, stdin=stdin, timeout=180)
         self.assertFalse(result.timed_out, result.stderr)
@@ -40,6 +45,151 @@ class TestLiveOnto(unittest.TestCase):
                     dial.write_text(str(mode) + "\n", encoding="utf-8")
                     ttl = self.call_onto("otl", "entails", "-", "--ttl", env=env, stdin=premise)
                     self.assertIn("ot:verdict ot:entailed", ttl.stdout)
+
+
+@unittest.skipUnless(os.environ.get("OLNM_FLEET_AUDIT") == "1",
+                     "explicit read-only fleet audit; not repeated in the push lane")
+class TestLiveWorkflowFleet(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="olnm-workflow-fleet-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.nagoya = ROOT / ".olnm-live/nagoyaction/nagoyaction.py"
+        self.xprobe = ROOT / ".olnm-live/xprobe/xprobe.py"
+        self.ghi = cli_args.load_vendored("olnm_live_fleet_ghi", ROOT / ".olnm-live/ghi/gh_identity.py")
+        self.env = utf8_child_env(dict(os.environ, NAGOYACTION=str(self.nagoya),
+                                       OLNM_HOME=str(self.root / "state"), DIAL_FILE=str(self.root / "dial")))
+        # Repository discovery alone needs the read credential, never a child runner.
+        for key in ("GH_TOKEN", "GITHUB_TOKEN"):
+            self.env.pop(key, None)
+        self.assertTrue(self.nagoya.is_file() and self.xprobe.is_file())
+
+    def invoke(self, script, *args, cwd=None):
+        result = run_cli(script, *args, python_options=("-S", "-B"),
+                         cwd=cwd or self.root, env=self.env, timeout=120)
+        self.assertFalse(result.timed_out or result.output_limited, result.stderr)
+        return result
+
+    def inspect(self, target, *prefix):
+        result = self.invoke(ROOT / "olnm.py", *prefix, "--rfp", "--root", target,
+                             "--xprobe-source", self.xprobe)
+        report = result.json()
+        self.assertEqual(report["schema"], "nagoyaction-rfp-workflow/1")
+        self.assertEqual(result.returncode, 0 if report["ok"] else 1, result.stderr)
+        self.assertEqual(report["ok"], not report["findings"])
+        return report
+
+    def test_all_public_workflow_definitions_through_existing_oneliner(self):
+        """One inventory, exact blobs, one RFP inspection per public checkout."""
+        owner = "myon-bioinformatics"
+        inventory = self.ghi.list_owner_repositories(owner, include_forks=True, transport="urllib")
+        self.assertTrue(inventory["complete"] and inventory["repositories"])
+        failures = []
+        report_path = ROOT / "reports/workflow-fleet.jsonl"
+        report_path.parent.mkdir(exist_ok=True)
+        with report_path.open("x", encoding="utf-8") as evidence:
+            for row in inventory["repositories"]:
+                repo = row["full_name"]
+                record = {"repository": repo, "repository_id": row["repository_id"],
+                          "status": "unverified", "workflows": []}
+                try:
+                    self.assertEqual(repo.split("/")[0], owner)
+                    self.assertFalse(row["archived"])
+                    commit = self.ghi.resolve_ref(repo, row["default_branch"], transport="urllib")["sha"]
+                    self.assertRegex(commit, r"^[0-9a-f]{40}$")
+                    record["commit"] = commit
+                    entries = self.ghi.request("GET", f"repos/{repo}/contents/.github/workflows?ref={commit}",
+                                               transport="urllib")
+                    # The Contents API is bounded at 1000 entries. Do not claim coverage on truncation.
+                    self.assertTrue(isinstance(entries, list) and 0 < len(entries) < 1000)
+                    target = self.root / str(row["repository_id"])
+                    directory = target / ".github/workflows"
+                    directory.mkdir(parents=True)
+                    names = set()
+                    for entry in entries:
+                        name = entry["name"]
+                        if not name.endswith((".yml", ".yaml")):
+                            continue
+                        self.assertTrue(Path(name).name == name and name not in names)
+                        self.assertEqual(entry["type"], "file")
+                        names.add(name)
+                        path = ".github/workflows/" + name
+                        self.assertEqual(entry["path"], path)
+                        source = self.ghi.remote_file(repo, path, commit)
+                        self.assertEqual(source["blob_sha"], entry["sha"])
+                        self.assertFalse(source["binary"])
+                        (directory / name).write_bytes(source["text"].encode("utf-8"))
+                        record["workflows"].append({"path": path, "blob_sha": source["blob_sha"]})
+                    self.assertTrue(names)
+                    result = self.inspect(target, "run", "ghlint")
+                    record["rfp"] = result
+                    self.assertEqual(result["checked"], len(names))
+                    self.assertFalse(any(f["code"] == "unverified" for f in result["findings"]))
+                    record["status"] = "inspected"
+                    # Existing policy findings are evidence, not a failure of the OLNM transport.
+                    # Compare one real TOML without running another repository's build.
+                    if repo == owner + "/myon-bioinformatics.github.io":
+                        path = "pipelines/pages-browser-modules.toml"
+                        source = self.ghi.remote_file(repo, path, commit)
+                        definition = target / path
+                        definition.parent.mkdir(exist_ok=True)
+                        definition.write_bytes(source["text"].encode("utf-8"))
+                        args = ("show", definition, "--json")
+                        direct = self.invoke(self.nagoya, *args)
+                        delegated = self.invoke(ROOT / "olnm.py", "nagoyaction", *args)
+                        self.assertEqual((direct.returncode, delegated.returncode), (0, 0), delegated.stderr)
+                        self.assertEqual(direct.json(), delegated.json())
+                        record["pipeline"] = {"path": path, "blob_sha": source["blob_sha"],
+                                              "show_equal": True, "executed": False}
+                except Exception as error:
+                    record["status"] = "unverified"
+                    record["error_type"] = type(error).__name__
+                    record["error_code"] = getattr(error, "code", None)
+                    failures.append(f"{repo}: {type(error).__name__}: {error}")
+                evidence.write(json.dumps(record, ensure_ascii=False) + "\n")
+                evidence.flush()
+        self.assertFalse(failures, "\n".join(failures))
+
+    def test_real_pipeline_and_failure_preserve_the_process_contract(self):
+        """A real NagoyAction execution, not just a fake argv test or dry-run."""
+        definition = self.root / "pipeline with spaces.toml"
+        output = self.root / "result.txt"
+        payload = "日本語 with spaces $literal"
+        writer = [sys.executable, "-c",
+                  "from pathlib import Path; import sys; Path('result.txt').write_text(sys.argv[1], encoding='utf-8')",
+                  payload]
+        for exitcode in (0, 7):
+            definition.write_text('name = "olnm-probe"\n[[step]]\nname = "write"\nrun = '
+                                  + json.dumps(writer, ensure_ascii=False)
+                                  + '\n[[step]]\nname = "exit"\nrun = '
+                                  + json.dumps([sys.executable, "-c", f"raise SystemExit({exitcode})"]) + "\n",
+                                  encoding="utf-8")
+            observations = []
+            for script, prefix in ((self.nagoya, ()), (ROOT / "olnm.py", ("nagoyaction",))):
+                output.unlink(missing_ok=True)
+                result = self.invoke(script, *prefix, "run", definition, "--offline", "--json")
+                self.assertEqual(result.returncode, exitcode, result.stderr)
+                document = result.json()
+                self.assertEqual(document["exit"], exitcode)
+                self.assertEqual(output.read_text(encoding="utf-8"), payload)
+                for step in document["steps"]:
+                    step.pop("started", None)
+                    step.pop("ended", None)
+                observations.append(document)
+            self.assertEqual(*observations)
+
+    def test_workflow_policy_finding_is_not_lost_by_oneliner(self):
+        """Use the provider's actual failure status and YAML reader, not a second parser."""
+        directory = self.root / ".github/workflows"
+        directory.mkdir(parents=True)
+        (directory / "ci.yml").write_text(
+            "name: CI\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n"
+            "    steps:\n      - run: |\n          python -c 'print(1)'\n          python -c 'print(2)'\n",
+            encoding="utf-8")
+        direct = self.inspect(self.root, "actionlint")
+        through_shell = self.inspect(self.root, "run", "ghlint")
+        self.assertFalse(direct["ok"], direct)
+        self.assertEqual(direct, through_shell)
 
 
 if __name__ == "__main__":
