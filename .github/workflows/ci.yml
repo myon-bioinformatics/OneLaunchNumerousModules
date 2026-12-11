@@ -72,10 +72,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/NagoyAction
-          ref: cc7a3e7cdcbd1af52b5926b48ededc694de1e667
+          ref: 24d7d79a61bad48c633698c37fdcc5cb0120eb0a # merged #164, verified ledger
           path: .olnm-live/nagoyaction
           persist-credentials: false
-          sparse-checkout: /nagoyaction.py
+          sparse-checkout: |
+            /nagoyaction.py
+            /nagoyalib/
+            /vendor/cacherecycle.py
           sparse-checkout-cone-mode: false
       - name: Checkout verified gh_identity for read-only fleet discovery
         if: github.event_name != 'push'
