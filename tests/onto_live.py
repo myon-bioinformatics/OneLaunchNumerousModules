@@ -182,13 +182,23 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         try:
             self.assertEqual(repo.split("/")[0], owner)
             self.assertFalse(row["archived"])
-            commit = self.ghi.resolve_ref(repo, row["default_branch"], transport="urllib")["sha"]
+            # Only the default branch tip is needed, not the full commit
+            # document (which may carry changed files and patches).
+            tip = self.ghi.branch_ref(repo, row["default_branch"], transport="urllib")
+            self.assertEqual(tip["schema"], "gh-identity-branch/1")
+            self.assertEqual(tip["repository"], repo)
+            self.assertEqual(tip["branch"], row["default_branch"])
+            self.assertIs(tip["exists"], True)
+            commit = tip["sha"]
             self.assertRegex(commit, r"^[0-9a-f]{40}$")
             record["commit"] = commit
+            timing["resolve"] = perf_counter_ns() - phase
+            inventory_started = perf_counter_ns()
             entries = self.ghi.request("GET", f"repos/{repo}/contents/.github/workflows?ref={commit}",
                                        transport="urllib")
             # A capped directory response cannot establish complete coverage.
             self.assertTrue(isinstance(entries, list) and 0 < len(entries) < 1000)
+            timing["inventory"] = perf_counter_ns() - inventory_started
             timing["resolve_and_inventory"] = perf_counter_ns() - phase
             phase = perf_counter_ns()
             target = self.root / str(row["repository_id"])
@@ -302,14 +312,15 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         def resolve(repo, branch, **kwargs):
             # Both workers must reach this boundary; a sequential path fails.
             barrier.wait(timeout=5)
-            return {"sha": commit}
+            return {"schema": "gh-identity-branch/1", "repository": repo,
+                    "branch": branch, "exists": True, "sha": commit}
 
         def fetch(repo, name, ref):
             return {"commit": ref, "repository": repo, "path": name,
                     "blob_sha": blob if repo == good["full_name"] else "c" * 40,
                     "binary": False, "text": "name: fixture\n"}
 
-        with patch.object(self.ghi, "resolve_ref", side_effect=resolve), \
+        with patch.object(self.ghi, "branch_ref", side_effect=resolve), \
                 patch.object(self.ghi, "request", return_value=entries), \
                 patch.object(self.ghi, "remote_file", side_effect=fetch), \
                 patch.object(self, "inspect", return_value={"checked": 1, "findings": []}) as inspect, \
@@ -328,6 +339,32 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self.assertFalse((self.root / "102" / path).exists())
         self.assertGreater(first["timing_ns"]["elapsed"], 0)
         self.assertGreater(second["timing_ns"]["elapsed"], 0)
+
+    def test_branch_tip_must_be_observed_before_workflow_acquisition(self):
+        from unittest.mock import patch
+
+        row = {"full_name": "myon-bioinformatics/fixture-tip", "repository_id": 103,
+               "default_branch": "main", "archived": False}
+        base = {"schema": "gh-identity-branch/1", "repository": row["full_name"],
+                "branch": "main", "exists": True, "sha": "a" * 40}
+        for receipt in ({**base, "exists": False, "sha": None},
+                        {**base, "branch": "other"},
+                        {**base, "repository": "other/repository"},
+                        {**base, "sha": "main"},
+                        {**base, "schema": "unknown"}):
+            with self.subTest(receipt=receipt), \
+                    patch.object(self.ghi, "branch_ref", return_value=receipt), \
+                    patch.object(self.ghi, "request") as listing, \
+                    patch.object(self.ghi, "remote_file") as fetch, \
+                    patch.object(self, "inspect") as inspect:
+                result, error = self._inspect_public_workflow(row)
+                self.assertEqual(result["status"], "unverified")
+                self.assertIsNotNone(error)
+                self.assertNotIn("commit", result)
+                self.assertEqual(result["workflows"], [])
+                listing.assert_not_called()
+                fetch.assert_not_called()
+                inspect.assert_not_called()
 
     def test_real_pipeline_and_failure_preserve_the_process_contract(self):
         """A real NagoyAction execution, not just a fake argv test or dry-run."""
