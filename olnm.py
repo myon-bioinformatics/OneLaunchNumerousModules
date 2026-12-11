@@ -745,7 +745,8 @@ _NAGOYA_HINT = {command: moved + """
    or point at a checkout:  export NAGOYACTION=/path/to/NagoyAction/nagoyaction.py
    closed network, from `hub bundle`:  export NAGOYACTION=/path/to/carry/nagoyaction.py""" for command, moved in (
     ("hub", "🏠 the local forge now lives in NagoyAction: olnm hub … runs `nagoyaction hub …`."),
-    ("actionlint", "🔍 workflow lint lives in NagoyAction: olnm actionlint … runs `nagoyaction actionlint …`."))}
+    ("actionlint", "🔍 workflow lint lives in NagoyAction: olnm actionlint … runs `nagoyaction actionlint …`."),
+    ("nagoyaction", "🧰 pipeline and CI commands live in NagoyAction: olnm nagoyaction … forwards the original arguments."))}
 
 
 def _nagoyaction() -> list[str] | None:
@@ -756,11 +757,11 @@ def _nagoyaction() -> list[str] | None:
 
 
 def _nagoya(command: str, *args: str) -> int:
-    """`nagoyaction COMMAND ARGS` (hub | actionlint) with this terminal's stdio; 127 + install guidance when NagoyAction is missing."""
+    """Forward to the existing NagoyAction executable with inherited stdio, cwd and exit status."""
     if not (cmd := _nagoyaction()):
         print(_NAGOYA_HINT[command], file=sys.stderr)
         return 127
-    return subprocess.run([*cmd, command, *args]).returncode
+    return subprocess.run([*cmd, *([] if command == "nagoyaction" else [command]), *args]).returncode
 
 
 def _forge(*args: str) -> int:
@@ -1294,6 +1295,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("actionlint", help="🔍 lint .github/workflows → nagoyaction actionlint (best effort without GitHub; --strict, --all)",
                       epilog=_NAGOYA_HINT["actionlint"], formatter_class=argparse.RawDescriptionHelpFormatter)
     s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to nagoyaction actionlint")
+    s = sp.add_parser("nagoyaction", help="forward pipeline and CI arguments to the existing NagoyAction",
+                      epilog=_NAGOYA_HINT["nagoyaction"], formatter_class=argparse.RawDescriptionHelpFormatter)
+    s.add_argument("args", nargs=argparse.REMAINDER, help="➡️ passed to nagoyaction")
     return ap
 
 
@@ -1311,6 +1315,8 @@ def main(argv: list[str] | None = None) -> int:
         # NagoyAction parses the rest (help, typos, exit codes). olnm keeps: unknown SUB hints, and --help before it is installed.
         if (not sub or sub.startswith("-") or sub in HUB_SUBS) and (sub not in ("-h", "--help") or _nagoyaction()):
             return _forge(*argv[1:])
+    if argv[:1] == ["nagoyaction"] and (argv[1:] not in (["-h"], ["--help"]) or _nagoyaction()):
+        return _nagoya("nagoyaction", *_after_dashdash(argv[1:]))
     if argv[:1] == ["actionlint"] and (not {"-h", "--help"} & set(argv[1:]) or _nagoyaction()):
         return _nagoya("actionlint", *argv[1:])  # NagoyAction parses everything; olnm answers --help only before it is installed
     if argv[:1] == ["yourself"]:

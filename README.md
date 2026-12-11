@@ -5,7 +5,7 @@
 </p>
 
 bash/zsh 用の **251 個のシェル関数**と、それを Python・Node から名前で呼べる **30 個の Python API**。
-ローカル GitHub（Gitea / Forgejo）とワークフロー検査は NagoyAction（`nagoyaction hub` / `nagoyaction actionlint`）へ転送する。
+ローカル GitHub（Gitea / Forgejo）・ワークフロー検査・パイプライン実行は NagoyAction へ転送する。
 実装は `olnm.py` 1 ファイル、実行時の Python 外部依存はゼロ。
 Python 3.12 以降（✅ 3.12 は SHA 照合で確認済み ／ 🧪 実装とテストは最新の 3.x ／ ⭐ 推奨: 最新の 3.x）、Linux（Ubuntu / WSL の Ubuntu）の bash/zsh を対象とする。
 macOS では GNU コマンドとの差異があり、PowerShell/cmd からシェル関数を使う場合は WSL 内で実行する。
@@ -682,6 +682,7 @@ run は呼び出し元の cwd を引き継ぐ。
 | call | `python3 "$OLNM_PY" call like '["uvtets"]' --kwargs '{"n":2}'` |
 | hub | `python3 "$OLNM_PY" hub --help`。`nagoyaction hub` へ転送。次節に全件 |
 | actionlint | `python3 "$OLNM_PY" actionlint` / `actionlint --strict`。`nagoyaction actionlint` へ転送（シェルでは `ghlint`） |
+| nagoyaction | `olnm nagoyaction show pipeline.toml --json`。既存の NagoyAction に任意の引数をそのまま渡す（新規インストール・lock 作成なし） |
 
 NagoyAction 導入後は `hub repo add --help` / `hub issue new --help` / `hub pr new --help` まで個別ヘルプがある（`nagoyaction hub …` のヘルプ）。
 終了コードは通常成功 0、構文エラー 2、未知の run 関数 127。
@@ -1107,6 +1108,8 @@ uv の Python 環境に Node/Bun/Rust が自動で含まれるわけでもない
 `ghlint` は今いるリポジトリの `.github/workflows` を `nagoyaction actionlint` で検査する（`python3 "$OLNM_PY" actionlint` と同じ）。NagoyAction の導入は hub と共通。
 GitHub に届かない閉域網でも止まらず、検査できなかった項目を `[skip]` と表示する。`ghlint --strict` は検査できないものを失敗にする。
 `hub bundle` で持ち込んだ `nagoyaction.py` を `NAGOYACTION` に指定しても使える（clone や uv ツールと同じ 1 ファイル）。
+
+既存の TOML は `olnm nagoyaction doctor pipeline.toml`、`olnm nagoyaction show pipeline.toml --json`、`olnm nagoyaction run pipeline.toml --dry-run` でそのまま調査できる。実行時は明示的に `--dry-run` を外す。CI の独立した横断検証は gh_identity の公開リポジトリ一覧と固定 SHA の workflow blob を使い、OLNM の `run ghlint --rfp` 経由で NagoyAction/xprobe に委譲する。既存 CI の PR・日次 schedule で読み取り専用検証し、既存 JUnit 成果物内の `workflow-fleet.jsonl` に検査範囲・未検証・実際の RFP 指摘を保存する。GitHub Actions 固有の権限・サービス・公開・トリガーや全実機能の再実行とは区別する。
 
 ## 困ったとき
 
