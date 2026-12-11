@@ -326,9 +326,28 @@ olnm nagoyaction run pipeline.toml --retry-ledger ci.jsonl --diagnose-with olnm 
 診断結果は実行コマンドの提供元ではなく、信頼済み TOML の部分選択にだけ使われる。
 選んだ工程の前提は実行するため、部分成功は全体の成功ではない。
 
-既存の live CI では固定した NagoyAction #164 と Err-o-RoadRunner の uv 配布を実際に呼び、
-初回取得後は隔離した uv キャッシュを offline dial で再利用する。4工程の失敗から
-依存閉包3工程への再実行、同じ JSONL の追記、成功後の再試行拒否を検証する。
+初動の失敗診断だけなら、既存の sentinel を直接呼べる。
+
+```sh
+olnm erroroadrunner run --format short -- python -m unittest discover
+```
+
+成功時は軽い STOP 経路、失敗時は診断へ移る。既定では子プロセスの終了コードを維持し、
+勝手に再実行や修正はしない。完全な collect 定義がある場合は上の単一 JSONL 経路へ進む。
+
+NagoyAction #165 以降は同じ履歴を CCCC で圧縮・照合できる。
+
+```sh
+olnm nagoyaction ledger compact ci.jsonl
+olnm nagoyaction ledger verify ci.jsonl
+olnm nagoyaction ledger history ci.jsonl
+```
+
+既存の live CI では固定した NagoyAction #166（#165 の圧縮を含む）と
+Err-o-RoadRunner #204 の uv 配布を実際に呼び、初回取得後は隔離した uv キャッシュを
+offline dial で再利用する。sentinel の成功・失敗、4工程の失敗から依存閉包3工程への
+再実行、失敗が残った場合の終了コード、圧縮後の再診断・再実行、完全復元、
+破損拒否、成功後の再試行拒否を検証する。
 
 olnm は JSONL の解析・実行・保存を再実装しない。NagoyAction が実行と履歴を、
 Err-o-RoadRunner が診断を担当する。既存の生の collect receipt の単独診断は

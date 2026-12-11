@@ -72,7 +72,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/NagoyAction
-          ref: 24d7d79a61bad48c633698c37fdcc5cb0120eb0a # merged #164, verified ledger
+          ref: 892cdb72db127d75b21e7dfe17d2faf6c938bce7 # merged #166, standalone retry and #165 compression
           path: .olnm-live/nagoyaction
           persist-credentials: false
           sparse-checkout: |

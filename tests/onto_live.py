@@ -196,6 +196,11 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self.assertIn("squad", call("erroroadrunner", "--help").stdout)
         dial.write_text("0\n")
         self.assertIn("squad", call("erroroadrunner", "--help").stdout)
+        # A successful command stays on the sentinel's light STOP path.
+        sentinel = ("erroroadrunner", "run", "--offline", "--squads", "none",
+                    "--format", "short", "--")
+        healthy = call(*sentinel, sys.executable, "-I", "-S", "-B", "-c", "pass")
+        self.assertIn("sentinel: STOP exit=0", healthy.stdout)
         helper = self.root / "job.py"
         helper.write_text(
             "import sys\nfrom pathlib import Path\n"
@@ -214,7 +219,13 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         ledger = self.root / "CI 履歴.jsonl"
         calls = self.root / "calls.txt"
         (self.root / "fail").touch()
-        call("nagoyaction", "run", definition, "--ledger", ledger, code=7)
+        # First response: wrap the real collect invocation in Err-o-RoadRunner.
+        # Keep the child's failure code, diagnose without inventing a test pass,
+        # and do not create a second persistent diagnostic report.
+        failed = call(*sentinel, sys.executable, "-S", "-B", ROOT / "olnm.py",
+                      "nagoyaction", "run", definition, "--ledger", ledger, code=7)
+        self.assertTrue(any(line.startswith("F ") for line in failed.stdout.splitlines()),
+                        failed.stdout)
         self.assertEqual(calls.read_text().splitlines(), ["prepare", "verify", "independent"])
         initial = ledger.read_bytes()
         opts = ("--retry-ledger", ledger, "--diagnose-with",
@@ -222,21 +233,73 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         preview = call("nagoyaction", "show", definition, *opts, "--json").json()
         self.assertEqual([s["name"] for s in preview["steps"]], ["prepare", "verify", "finish"])
         self.assertEqual(ledger.read_bytes(), initial)
+        # Still failing: do not claim the first retry resolved the error.
+        calls.unlink()
+        call("nagoyaction", "run", definition, *opts, code=7)
+        self.assertEqual(calls.read_text().splitlines(), ["prepare", "verify"])
+        expanded_before = ledger.read_bytes()
+        self.assertTrue(expanded_before.startswith(initial))
+
+        # Close the first historical attempt into a CCCC archive before
+        # retrying again. The latest failed attempt must remain diagnosable.
+        packed = call("nagoyaction", "ledger", "compact", ledger).json()
+        self.assertTrue(packed["compacted"], packed)
+        self.assertLess(packed["after_bytes"], packed["before_bytes"])
+        self.assertEqual(call("nagoyaction", "ledger", "history", ledger).stdout.encode("utf-8"),
+                         expanded_before)
+        verified = call("nagoyaction", "ledger", "verify", ledger).json()
+        self.assertTrue(verified["archive_integrity_verified"])
+        self.assertFalse(verified["execution_verified"])
+        compacted = ledger.read_bytes()
+        self.assertEqual(call("nagoyaction", "show", definition, *opts, "--json").json(), preview)
+        self.assertEqual(ledger.read_bytes(), compacted)
+
+        # Resolve the fixture's root cause, then run only the required closure.
         (self.root / "fail").unlink()
         calls.unlink()
         call("nagoyaction", "run", definition, *opts)
         self.assertEqual(calls.read_text().splitlines(), ["prepare", "verify", "finish"])
-        self.assertTrue(ledger.read_bytes().startswith(initial))
-        rows = [json.loads(line) for line in ledger.read_bytes().split(b"\n") if line]
-        self.assertEqual(sum(row.get("kind") == "plan" for row in rows), 2)
-        diagnosis = next(row for row in rows if row.get("kind") == "diagnosis")
-        self.assertFalse(diagnosis["observation"]["provenance_verified"])
-        self.assertFalse(diagnosis["observation"]["rerun_performed"])
+        self.assertTrue(ledger.read_bytes().startswith(compacted))
+        expanded = call("nagoyaction", "ledger", "history", ledger).stdout.encode("utf-8")
+        self.assertTrue(expanded.startswith(expanded_before))
+        rows = [json.loads(line) for line in expanded.split(b"\n") if line]
+        self.assertEqual(sum(row.get("kind") == "plan" for row in rows), 3)
+        diagnoses = [row for row in rows if row.get("kind") == "diagnosis"]
+        self.assertEqual(len(diagnoses), 2)
+        for diagnosis in diagnoses:
+            self.assertFalse(diagnosis["observation"]["provenance_verified"])
+            self.assertFalse(diagnosis["observation"]["rerun_performed"])
+
+        packed = call("nagoyaction", "ledger", "compact", ledger).json()
+        self.assertTrue(packed["compacted"], packed)
+        self.assertEqual(packed["archives"], 2)
+        self.assertEqual(call("nagoyaction", "ledger", "history", ledger).stdout.encode("utf-8"),
+                         expanded)
         self.assertEqual(list(self.root.glob("*.json")), [])
         self.assertEqual(list(self.root.glob("*.jsonl")), [ledger])
         final = ledger.read_bytes()
+        self.assertFalse(call("nagoyaction", "ledger", "compact", ledger).json()["compacted"])
         call("nagoyaction", "run", definition, *opts, code=2)
         self.assertEqual(ledger.read_bytes(), final)
+        # An altered archived record fails integrity verification without
+        # changing the evidence or triggering another job.
+        corrupt = [json.loads(line) for line in final.split(b"\n") if line]
+        corrupt[0]["data"] = "AAAA"
+        changed = b"".join((json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+                           .encode("utf-8") for row in corrupt)
+        ledger.write_bytes(changed)
+        call("nagoyaction", "ledger", "verify", ledger, code=2)
+        call("nagoyaction", "run", definition, *opts, code=2)
+        self.assertEqual(ledger.read_bytes(), changed)
+        self.assertEqual(calls.read_text().splitlines(), ["prepare", "verify", "finish"])
+        ledger.write_bytes(final)
+        print("OLNM_FIRST_RESPONSE_EVIDENCE " + json.dumps({
+            "initial_exit": 7, "unresolved_retry_exit": 7, "resolved_retry_exit": 0,
+            "declared_steps": 4, "resolved_retry_executed": 3,
+            "attempts": 3, "diagnoses": 2, "archived_segments": 2,
+            "expanded_bytes": len(expanded), "compacted_bytes": len(final),
+            "persistent_json": 0, "persistent_jsonl": 1,
+        }, sort_keys=True), flush=True)
 
     def test_workflow_policy_finding_is_not_lost_by_oneliner(self):
         """Use the provider's actual failure status and YAML reader, not a second parser."""
