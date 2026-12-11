@@ -51,12 +51,12 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertIn('candidate-versions: "3.12"', parity)
         self.assertIn("compare-python-results@main", parity)
 
-    def test_native_junit_preserves_stdlib_gate_and_failure_handoff(self):
+    def test_native_junit_is_the_single_product_execution_and_failure_handoff(self):
         job = fleet.workflow_job(ROOT, "test")
-        self.assertIn("run: uv run --no-project --python 3.15 python -m unittest discover -v", job)
-        self.assertIn("id: stdlib", job)
-        self.assertIn("if: ${{ !cancelled() && (steps.stdlib.outcome == 'success' || steps.stdlib.outcome == 'failure') }}", job)
-        self.assertIn("uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml", job)
+        self.assertNotIn("python -m unittest discover", job)
+        self.assertNotIn("steps.stdlib.outcome", job)
+        self.assertEqual(job.count("uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml"), 1)
+        self.assertIn("OLNM_TEST_UV: '1'", job)
         self.assertNotIn("continue-on-error: true", job)
         upload = job.split("name: Preserve raw JUnit (including failed tests)", 1)[1]
         self.assertIn("if: ${{ !cancelled() }}", upload)

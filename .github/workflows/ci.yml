@@ -56,13 +56,7 @@ jobs:
           persist-credentials: false
       - name: Install zsh via CCCC nano_apt
         run: sudo python3 -S .nano-apt/ci/nano_apt.py --list ci/apt-shells.txt --install --strict
-      - name: Test shell, calculator, and uv lifecycle
-        id: stdlib
-        env:
-          OLNM_TEST_UV: '1'
-        run: uv run --no-project --python 3.15 python -m unittest discover -v
-      - name: Publish native JUnit from the test suite
-        if: ${{ !cancelled() && (steps.stdlib.outcome == 'success' || steps.stdlib.outcome == 'failure') }}
+      - name: Run shell, calculator, and uv lifecycle tests with native JUnit
         env:
           OLNM_TEST_UV: '1'
         run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml
