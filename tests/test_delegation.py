@@ -306,6 +306,19 @@ class StdlibCommands(unittest.TestCase):
             self.assertEqual(d['argv'][4:],[tool['command'],'--help','arg with spaces','$(touch INJECTED)'])
             self.assertIn('backend diagnostic',r.stderr);self.assertFalse((self.work/'INJECTED').exists())
 
+    def test_failure_diagnosis_delegates_without_interpreting_evidence(self):
+        args = ("squad", "--pipeline-receipt", "run with spaces.jsonl",
+                "--pipeline-plan", "plan.json", "--report-json", "diagnosis.json")
+        (self.work / "dial").write_text("0\n")
+        result = self.cli("erroroadrunner", *args, env=dict(self.env, BACKEND_EXIT="7"))
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual(result.json()["argv"], [
+            "--offline", "tool", "run", "--from",
+            "git+https://github.com/myon-bioinformatics/Err-o-RoadRunner.git@" +
+            olnm._STDLIB_TOOLS["erroroadrunner"]["commit"],
+            "erroroadrunner", *args])
+        self.assertFalse((self.work / "diagnosis.json").exists())
+
     def test_default_python_api(self):
         for name,tool in olnm._STDLIB_TOOLS.items():
             r=run_command(Command((sys.executable,'-c',f'import olnm,sys;sys.exit(olnm.{name}("--help"))')),cwd=self.work,env=self.env,stdin='',timeout=15)
@@ -355,7 +368,7 @@ class StdlibCommands(unittest.TestCase):
         self.assertFalse((self.work/'state').exists())
 
     def test_catalog_has_only_fixed_user_repository_sources(self):
-        self.assertEqual(set(olnm._STDLIB_TOOLS),{'xprobe','cli_args','ghi','markdown','ascii_artist','ontautology','onto'})
+        self.assertEqual(set(olnm._STDLIB_TOOLS),{'xprobe','cli_args','ghi','markdown','ascii_artist','ontautology','onto','erroroadrunner'})
         for name,t in olnm._STDLIB_TOOLS.items():
             self.assertRegex(t['commit'],r'^[a-f0-9]{40}$');self.assertIn(name,olnm.names());self.assertIn(name,olnm.public())
 
