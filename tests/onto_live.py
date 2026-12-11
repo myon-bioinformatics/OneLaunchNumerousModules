@@ -410,9 +410,11 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             self.assertEqual(result.returncode, code, result.stdout + result.stderr)
             return result
         self.assertIn("squad", call("erroroadrunner", "--help").stdout)
+        self._observe_saved_parent_audit(call, dial=3)
         call("pythdragoras", "--help")
         dial.write_text("0\n")
         self.assertIn("squad", call("erroroadrunner", "--help").stdout)
+        self._observe_saved_parent_audit(call, dial=0)
         self._replay_harvested_diagnostics(call, env)
         # A successful command stays on the sentinel's light STOP path.
         sentinel = ("erroroadrunner", "run", "--offline", "--squads", "none",
@@ -517,6 +519,68 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             "attempts": 3, "diagnoses": 2, "archived_segments": 2,
             "expanded_bytes": len(expanded), "compacted_bytes": len(final),
             "persistent_json": 0, "persistent_jsonl": 1,
+        }, sort_keys=True), flush=True)
+
+    def _observe_saved_parent_audit(self, call, *, dial):
+        """The pinned diagnostic owner preserves unknowns through the real launcher."""
+        with tempfile.TemporaryDirectory(prefix="parent-audit-", dir=self.root) as directory:
+            root = Path(directory)
+            source, report = root / "saved audit.json", root / "observation.json"
+            snapshot = {
+                "schema": "parent-audit/1", "owner": "example",
+                "generated_at": "2026-11-10T00:00:00Z",
+                "repositories": ["alpha", "beta"], "truncated": ["alpha"], "errors": [],
+                "records": [
+                    {"id": "alpha#1", "repository": "alpha", "kind": "pr",
+                     "ci": "FAILED", "head_sha": "a" * 40},
+                    {"id": "alpha#2", "repository": "alpha", "kind": "pr",
+                     "ci": "COMPLETE", "head_sha": "a" * 40, "ci_head": "b" * 40},
+                    {"id": "beta#i1", "repository": "beta", "kind": "issue"}],
+            }
+            source.write_text(json.dumps(snapshot), encoding="utf-8")
+            before = source.read_bytes()
+            args = ("erroroadrunner", "squad", "--parent-audit", source,
+                    "--repository", "alpha", "--offline", "--squads", "none")
+            call(*args, "--report-json", report)
+            result = json.loads(report.read_text(encoding="utf-8"))
+            self.assertEqual(result["mode"], "evidence")
+            self.assertIsNone(result["outcome"]["exit_code"])
+            self.assertEqual(result["command"]["argv"], [])
+            self.assertFalse(result.get("records"))
+            observation = result["parent_audit_observation"]
+            self.assertEqual(observation["schema"], "github-repository-observations/1")
+            self.assertIsNone(observation["current_ci_failed"])
+            self.assertFalse(observation["provenance_verified"])
+            self.assertFalse(observation["rerun_performed"])
+            rows = observation["report"]["records"]
+            self.assertEqual([row["raw"] for row in rows], snapshot["records"][:2])
+            self.assertEqual([row["derived"]["observed_ci"] for row in rows], ["FAILED", None])
+            self.assertEqual(observation["report"]["counts"], {"pr": 2})
+            self.assertEqual({row["reason"] for row in observation["report"]["unknown"]}, {
+                "repository observation truncated",
+                "PR CI or head identity unavailable or inconsistent"})
+            self.assertEqual(source.read_bytes(), before)
+            # Exit zero means a report was generated, including its unknown findings.
+            # Invalid input must still fail without publishing or overwriting evidence.
+            call(*args, "--report-json", source, code=2)
+            self.assertEqual(source.read_bytes(), before)
+            report.unlink()
+            call("erroroadrunner", "squad", "--parent-audit", source, "--offline",
+                 "--report-json", report, code=2)
+            self.assertFalse(report.exists())
+            for payload in ("{", '{"schema":"parent-audit/2"}',
+                            '{"schema":"parent-audit/1","schema":"parent-audit/1"}'):
+                with self.subTest(dial=dial, invalid_payload=payload):
+                    source.write_text(payload, encoding="utf-8")
+                    call(*args, "--report-json", report, code=2)
+                    self.assertFalse(report.exists())
+                    self.assertEqual(source.read_text(encoding="utf-8"), payload)
+        print("OLNM_PARENT_AUDIT_EVIDENCE " + json.dumps({
+            "dial": dial, "observed_records": len(rows),
+            "unknown_findings": len(observation["report"]["unknown"]),
+            "current_ci_failed": observation["current_ci_failed"],
+            "rerun_performed": observation["rerun_performed"],
+            "invalid_inputs_rejected": 3, "source_unchanged": True,
         }, sort_keys=True), flush=True)
 
     def _replay_harvested_diagnostics(self, call, env):
