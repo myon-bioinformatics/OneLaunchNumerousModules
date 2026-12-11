@@ -308,10 +308,27 @@ olnmを介さず常用コマンドとして登録したい場合は、各リポ�
 
 ### 失敗証跡からの再検査
 
-`olnm erroroadrunner squad --pipeline-receipt run.jsonl --pipeline-plan plan.json --report-json diagnosis.json`
-は Err-o-RoadRunner にそのまま委譲する。診断に記載されたコマンドを自動実行しない。
-実行は `olnm nagoyaction ...` に委譲する。部分再検査においても依存関係・成果物の
-整合性・実行証跡の判定は各正規提供元に残し、olnm は第二の診断器や実行エンジンを持たない。
+[NagoyAction #163](https://github.com/myon-bioinformatics/NagoyAction/pull/163) 以降の
+`failure_policy = "collect"` パイプラインでは、宣言・実行証跡・診断・再実行履歴を
+単一 JSONL にまとめられる。
+
+```sh
+olnm nagoyaction run pipeline.toml --ledger ci.jsonl
+olnm nagoyaction show pipeline.toml --retry-ledger ci.jsonl --diagnose-with olnm erroroadrunner --json
+olnm nagoyaction run pipeline.toml --retry-ledger ci.jsonl --diagnose-with olnm erroroadrunner
+```
+
+初回の失敗終了コードはそのまま返る。次のコマンドは失敗時に明示的に実行する。
+`show` は再実行対象の表示だけで、履歴を更新しない。`run` は同じ JSONL に診断と
+部分再実行の証跡を追記する。`erroroadrunner` が PATH 上にあれば
+`--diagnose-with` は不要。olnm がシェル関数のみの場合は
+`--diagnose-with python3 "$OLNM_PY" erroroadrunner` を指定する。
+診断結果は実行コマンドの提供元ではなく、信頼済み TOML の部分選択にだけ使われる。
+選んだ工程の前提は実行するため、部分成功は全体の成功ではない。
+
+olnm は JSONL の解析・実行・保存を再実装しない。NagoyAction が実行と履歴を、
+Err-o-RoadRunner が診断を担当する。既存の生の collect receipt の単独診断は
+`olnm erroroadrunner squad --pipeline-receipt run.jsonl` に委譲する。
 
 ## yourself：登録なしの環境レポート
 

@@ -125,6 +125,19 @@ class ForgeDelegationTest(unittest.TestCase):
         self.assertEqual(self.forwarded(), ["show", "pipeline with spaces.toml", "--json"])
         self.assertEqual(self.olnm("nagoyaction", "doctor", "missing.toml", PATH="/usr/bin:/bin").returncode, 127)
 
+    def test_single_retry_ledger_arguments_are_forwarded_unchanged(self):
+        for args in (
+            ("run", "pipeline with spaces.toml", "--ledger", "CI 履歴.jsonl"),
+            ("show", "pipeline with spaces.toml", "--retry-ledger", "CI 履歴.jsonl",
+             "--diagnose-with", "olnm", "erroroadrunner", "--json"),
+            ("run", "pipeline with spaces.toml", "--retry-ledger", "CI 履歴.jsonl",
+             "--diagnose-with", sys.executable, str(self.root / "olnm.py"), "erroroadrunner"),
+        ):
+            with self.subTest(args=args):
+                result = self.olnm("nagoyaction", *args)
+                self.assertEqual(result.returncode, 7, result.stderr)
+                self.assertEqual(self.forwarded(), list(args))
+
     def test_actionlint_without_nagoyaction(self):
         result = self.olnm("actionlint", PATH="/usr/bin:/bin")
         self.assertEqual(result.returncode, 127)
