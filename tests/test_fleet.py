@@ -65,7 +65,8 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertIn("if-no-files-found: error", upload)
         self.assertIn("retention-days: 14", upload)
         collector = fleet.workflow_job(ROOT, "failure-identity")
-        for expected in ("needs: [test, actionlint, python-result-parity]", "if: ${{ !cancelled() }}",
+        for expected in ("needs: [test, actionlint, python-result-parity]",
+                         "if: ${{ !cancelled() && (github.event.schedule != '37 0-20,22-23 * * *' || contains(needs.*.result, 'failure')) }}",
                          "producer-failed: ${{ contains(needs.*.result, 'failure') }}",
                          "commit-sha: ${{ github.sha }}", "junit-py3.x/junit.xml",
                          "reusable-junit-identity.yml@main", "contents: read", "actions: read"):
