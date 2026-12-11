@@ -1,8 +1,6 @@
 """Live pinned provider smoke and read-only workflow fleet tests, explicitly invoked by CI."""
-import hashlib
 import json
 import os
-import re
 import sys
 from pathlib import Path
 import tempfile
@@ -10,45 +8,6 @@ import unittest
 
 from tests.test_delegation import ROOT, run_cli
 from tests.cli_support import cli_args, utf8_child_env
-
-
-def _workflow_blob(ghi, cache, receipts, repo, commit, path, entry):
-    """Consumer handoff: current public listing -> exact GHI bytes -> CCCC.
-
-    The receipts live only for one complete public inventory audit. Reuse
-    immutable content, not a repository's RFP result or authorization.
-    """
-    blob, size = entry.get("sha"), entry.get("size")
-    if (entry.get("type") != "file" or entry.get("path") != path
-            or not isinstance(blob, str) or re.fullmatch(r"[0-9a-f]{40}", blob) is None
-            or type(size) is not int or not 0 <= size <= 1_000_000):
-        raise ValueError("invalid workflow blob declaration")
-    hit = blob in receipts
-    if hit:
-        digest, observed_size = receipts[blob]
-        if observed_size != size:
-            raise ValueError("workflow blob size differs from prior observation")
-        data = cache.restore_verified(digest, sha256=digest, size=size)
-    else:
-        source = ghi.remote_file(repo, path, commit)
-        if (source.get("commit") != commit or source.get("repository") != repo
-                or source.get("path") != path or source.get("binary") is not False
-                or source.get("blob_sha") != blob or source.get("size") != size
-                or not isinstance(source.get("text"), str)):
-            raise ValueError("workflow source differs from current declaration")
-        data = source["text"].encode("utf-8")
-        digest = source.get("sha256")
-        if digest != hashlib.sha256(data).hexdigest():
-            raise ValueError("workflow source SHA-256 differs")
-    if len(data) != size or ghi.git_blob_sha(data) != blob or b"\0" in data:
-        raise ValueError("workflow blob identity differs")
-    data.decode("utf-8")  # reject undecodable bytes even on a cache hit
-    if not hit:
-        cache[digest] = data
-        if cache.restore_verified(digest, sha256=digest, size=size) != data:
-            raise ValueError("workflow cache roundtrip differs")
-        receipts[blob] = (digest, size)
-    return data, hit
 
 
 class TestLiveOnto(unittest.TestCase):
@@ -170,7 +129,6 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self.nagoya = ROOT / ".olnm-live/nagoyaction/nagoyaction.py"
         self.xprobe = ROOT / ".olnm-live/xprobe/xprobe.py"
         self.ghi = cli_args.load_vendored("olnm_live_fleet_ghi", ROOT / ".olnm-live/ghi/gh_identity.py")
-        self.cccc = cli_args.load_vendored("olnm_live_fleet_cccc", self.nagoya.parent / "vendor/cacherecycle.py")
         self.env = utf8_child_env(dict(os.environ, NAGOYACTION=str(self.nagoya),
                                        OLNM_HOME=str(self.root / "state"), DIAL_FILE=str(self.root / "dial")))
         # Repository discovery alone needs the read credential, never a child runner.
@@ -209,56 +167,19 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self.assertEqual(direct.json(), delegated.json())
         self.assertEqual(delegated.json()["rows"][0]["repository"], "ONTO")
 
-    def test_identical_workflow_blob_reuse_keeps_verification_and_rejects_corruption(self):
-        from unittest.mock import patch
-
-        data = "name: CI\n# 日本語\n".encode("utf-8")
-        blob = self.ghi.git_blob_sha(data)
-        digest = hashlib.sha256(data).hexdigest()
-        path = ".github/workflows/ci.yml"
-        entry = {"path": path, "sha": blob, "size": len(data), "type": "file"}
-        receipt = {"repository": "myon-bioinformatics/first", "commit": "a" * 40,
-                   "path": path, "size": len(data), "blob_sha": blob,
-                   "sha256": digest, "binary": False, "text": data.decode("utf-8")}
-        cache = self.cccc.BinaryCache(self.root / "blobs", max_bytes=1_000_000)
-        receipts = {}
-        with patch.object(self.ghi, "remote_file", return_value=receipt) as fetch:
-            self.assertEqual(_workflow_blob(self.ghi, cache, receipts, receipt["repository"],
-                                           "a" * 40, path, entry), (data, False))
-            self.assertEqual(_workflow_blob(self.ghi, cache, receipts, "myon-bioinformatics/second",
-                                           "b" * 40, path, entry), (data, True))
-            self.assertEqual(fetch.call_count, 1)
-            with self.assertRaisesRegex(ValueError, "size"):
-                _workflow_blob(self.ghi, cache, receipts, "myon-bioinformatics/second",
-                               "b" * 40, path, {**entry, "size": len(data) + 1})
-            with self.assertRaisesRegex(ValueError, "declaration"):
-                _workflow_blob(self.ghi, cache, receipts, "myon-bioinformatics/second",
-                               "b" * 40, path, {**entry, "type": "symlink"})
-            (cache.directory / (digest + ".ccz")).write_bytes(b"corrupt")
-            with self.assertRaises(self.cccc.IntegrityError):
-                _workflow_blob(self.ghi, cache, receipts, "myon-bioinformatics/second",
-                               "b" * 40, path, entry)
-            self.assertEqual(fetch.call_count, 1)
-
     def test_all_public_workflow_definitions_through_existing_oneliner(self):
         """One inventory, exact blobs, one RFP inspection per public checkout."""
         owner = "myon-bioinformatics"
         inventory = self.ghi.list_owner_repositories(owner, include_forks=True, transport="urllib")
         self.assertTrue(inventory["complete"] and inventory["repositories"])
         failures = []
-        # Only bytes with a fresh matching public blob listing can be reused.
-        # The temp scope disappears after this test. Every repository still
-        # receives its own RFP inspection with all filenames present.
-        cache = self.cccc.BinaryCache(self.root / "workflow-blobs", max_bytes=1_000_000)
-        receipts = {}
         report_path = ROOT / "reports/workflow-fleet.jsonl"
         report_path.parent.mkdir(exist_ok=True)
         with report_path.open("x", encoding="utf-8") as evidence:
             for row in inventory["repositories"]:
                 repo = row["full_name"]
                 record = {"repository": repo, "repository_id": row["repository_id"],
-                          "status": "unverified", "workflows": [],
-                          "blob_fetches": 0, "blob_reuses": 0}
+                          "status": "unverified", "workflows": []}
                 try:
                     self.assertEqual(repo.split("/")[0], owner)
                     self.assertFalse(row["archived"])
@@ -282,16 +203,15 @@ class TestLiveWorkflowFleet(unittest.TestCase):
                         names.add(name)
                         path = ".github/workflows/" + name
                         self.assertEqual(entry["path"], path)
-                        data, reused = _workflow_blob(self.ghi, cache, receipts, repo, commit, path, entry)
-                        (directory / name).write_bytes(data)
-                        record["blob_reuses" if reused else "blob_fetches"] += 1
-                        record["workflows"].append({"path": path, "blob_sha": entry["sha"],
-                                                    "bytes_reused": reused})
+                        source = self.ghi.remote_file(repo, path, commit)
+                        self.assertEqual(source["blob_sha"], entry["sha"])
+                        self.assertFalse(source["binary"])
+                        (directory / name).write_bytes(source["text"].encode("utf-8"))
+                        record["workflows"].append({"path": path, "blob_sha": source["blob_sha"]})
                     self.assertTrue(names)
                     result = self.inspect(target, "run", "ghlint")
                     record["rfp"] = result
                     self.assertEqual(result["checked"], len(names))
-                    self.assertEqual(record["blob_fetches"] + record["blob_reuses"], len(names))
                     self.assertFalse(any(f["code"] == "unverified" for f in result["findings"]))
                     record["status"] = "inspected"
                     # Existing policy findings are evidence, not a failure of the OLNM transport.
