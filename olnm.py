@@ -127,6 +127,8 @@ onto() { python3 "$OLNM_PY" onto "$@"; }
 ontautology() { python3 "$OLNM_PY" ontautology "$@"; }
 # 📦 ascii_artist: single-file ASCII CLI via uv's cached tool environment
 ascii_artist() { python3 "$OLNM_PY" ascii_artist "$@"; }
+# 📦 erroroadrunner: failure evidence and diagnosis via the pinned Err-o-RoadRunner CLI
+erroroadrunner() { python3 "$OLNM_PY" erroroadrunner "$@"; }
 # 📥 pyimp: check if module is importable and where (pyimp numpy)
 pyimp() { python3 -c "import importlib,sys; m=importlib.import_module(sys.argv[1]); print(m.__name__, getattr(m,'__version__','?'), m.__file__)" "$1"; }
 # 📦 pymods: list top-level importable third-party modules
@@ -832,7 +834,7 @@ def mise(*args: str) -> int:
 
 
 # BEGIN STDLIB TOOL SOURCES (reviewed commits, no registry or setup step for users)
-_STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '70f1ec1a3b0c00f0081836ca48ce51ae011bb6a3'}, 'cli_args': {'repo': 'cli_args', 'command': 'cli_args', 'commit': '50624e31a78ff25ea8e9c03913bd18235432a4f3'}, 'ghi': {'repo': 'gh_identity', 'command': 'ghi', 'commit': '48ddef05c292cfcc613181aad4f055adc9548e6f'}, 'markdown': {'repo': 'markdown', 'command': 'md-market', 'commit': 'c0cab5feb6ea68f1c1b5442415572e2b9ad19ad5'}, 'ascii_artist': {'repo': 'ascii_artist', 'command': 'ascii_artist', 'commit': '6a2d66193cee7b24c4b3ec07a448de63e7002e99'}, 'ontautology': {'repo': 'OnTautoLogy', 'command': 'ontautology', 'commit': '6ba117e17b9bd9bbc09766d24b5981ca21e3c890', 'extras': {'exchange': 'exchange'}}, 'onto': {'repo': 'ONTO', 'command': 'onto', 'distribution': 'onto-shared', 'commit': 'f3d54f0bbb241d96d53abe4dd47876e85efe52e8', 'extras': {'exchange': 'exchange'}}}
+_STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '70f1ec1a3b0c00f0081836ca48ce51ae011bb6a3'}, 'cli_args': {'repo': 'cli_args', 'command': 'cli_args', 'commit': '50624e31a78ff25ea8e9c03913bd18235432a4f3'}, 'ghi': {'repo': 'gh_identity', 'command': 'ghi', 'commit': '48ddef05c292cfcc613181aad4f055adc9548e6f'}, 'markdown': {'repo': 'markdown', 'command': 'md-market', 'commit': 'c0cab5feb6ea68f1c1b5442415572e2b9ad19ad5'}, 'ascii_artist': {'repo': 'ascii_artist', 'command': 'ascii_artist', 'commit': '6a2d66193cee7b24c4b3ec07a448de63e7002e99'}, 'ontautology': {'repo': 'OnTautoLogy', 'command': 'ontautology', 'commit': '6ba117e17b9bd9bbc09766d24b5981ca21e3c890', 'extras': {'exchange': 'exchange'}}, 'onto': {'repo': 'ONTO', 'command': 'onto', 'distribution': 'onto-shared', 'commit': 'f3d54f0bbb241d96d53abe4dd47876e85efe52e8', 'extras': {'exchange': 'exchange'}}, 'erroroadrunner': {'repo': 'Err-o-RoadRunner', 'command': 'erroroadrunner', 'commit': '0f43af5df694fe3d3a24469ec4b8d436e11838fe'}}
 # END STDLIB TOOL SOURCES
 
 
@@ -882,6 +884,11 @@ def markdown(*args: str) -> int:
 def ascii_artist(*args: str) -> int:
     """Run the default ascii_artist command through uv's pinned tool cache."""
     return _stdlib_tool("ascii_artist", *args)
+
+
+def erroroadrunner(*args: str) -> int:
+    """Forward failure diagnosis to the pinned Err-o-RoadRunner CLI."""
+    return _stdlib_tool("erroroadrunner", *args)
 
 
 def _yourself_namespace() -> dict:
