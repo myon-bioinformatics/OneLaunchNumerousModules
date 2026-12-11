@@ -21,6 +21,78 @@ class TestLiveOnto(unittest.TestCase):
         self.assertEqual(result.returncode, code, result.stderr)
         return result
 
+    def test_cross_provider_workflow_evidence_via_olnm(self):
+        """Real fixed-SHA tools, actual stdin/Node/cache operations, warmed offline."""
+        from hashlib import sha256
+        with tempfile.TemporaryDirectory(prefix="olnm-providers-") as directory:
+            root = Path(directory)
+            dial = root / "dial"
+            env = dict(os.environ, DIAL_FILE=str(dial), UV_CACHE_DIR=str(root / "uv-cache"),
+                       UV_TOOL_DIR=str(root / "uv-tools"), OLNM_HOME=str(root / "state"))
+            for key in ("GH_TOKEN", "GITHUB_TOKEN", "UV_OFFLINE", "MAKIMONO_LOG"):
+                env.pop(key, None)
+            def call(*args, stdin=None, code=0):
+                result = run_cli(ROOT / "olnm.py", *args, cwd=root, env=env, stdin=stdin, timeout=180)
+                self.assertFalse(result.timed_out or result.output_limited, result.stderr)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                return result
+
+            universe = ["identity", "output", "corruption", "timeout"]
+            sets = {"A": ["identity", "output"], "B": ["corruption", "timeout"],
+                    "redundant": ["identity"]}
+            request = json.dumps({"universe": universe, "candidate_sets": sets})
+            trace = "".join(json.dumps({"event": "tools/call", "outcome": outcome}) + "\n"
+                            for outcome in ("success", "error", "unknown"))
+            trace_request = json.dumps({"schema": "lab-execution/1", "operation": "trace_summary",
+                                        "input": {"jsonl": trace}})
+            for mode in (3, 0):
+                with self.subTest(dial=mode):
+                    dial.write_text(str(mode) + "\n", encoding="utf-8")
+                    cover = call("pythdragoras", "set-cover", stdin=request).json()
+                    self.assertEqual((cover["cover"], cover["method"], cover["complete"]),
+                                     (["A", "B"], "exact", True))
+                    self.assertEqual(cover["uncovered"], [])
+                    facts = {"covered": sorted({x for name in cover["cover"] for x in sets[name]})}
+                    conditions = {"coverage": {"col": "covered", "op": "covers_nonempty", "value": universe},
+                                  "empty": {"col": "covered", "op": "covers_nonempty", "value": []},
+                                  "unobserved": {"col": "actual_ci", "op": "==", "value": True}}
+                    verdicts = call("pythdragoras", "conditions",
+                                    stdin=json.dumps({"facts": facts, "conditions": conditions})).json()
+                    self.assertEqual(verdicts, {"coverage": True, "empty": False, "unobserved": None})
+                    observed = call("makimono", "portable-execution", stdin=trace_request).json()
+                    self.assertEqual(observed["metrics"]["tool_calls"], 3)
+                    self.assertEqual(observed["metrics"]["error"], 1)
+                    self.assertEqual(observed["metrics"]["unknown_outcome"], 1)
+                    self.assertEqual(observed["provenance"]["input_sha256"], sha256(trace.encode()).hexdigest())
+                    self.assertFalse(observed["model_inference_performed"])
+                    self.assertIn("JSONL log archive", call("makimono", "jsonl-log-archive", "--help").stdout)
+
+                    # Cache the actual provider output, independently hash the
+                    # expected bytes, and recover exactly those bytes.
+                    source = root / "receipt.bin"
+                    raw = json.dumps(observed, ensure_ascii=False).encode("utf-8")
+                    source.write_bytes(raw)
+                    digest = sha256(raw).hexdigest()
+                    cache = root / "cache"
+                    prefix = ("cacherecycle", "cache", "--directory", cache)
+                    receipt = call(*prefix, "put", source).json()
+                    self.assertEqual(receipt, {"key": digest, "sha256": digest, "size": len(raw)})
+                    restored = root / "restored.bin"
+                    restored.unlink(missing_ok=True)
+                    get = ("get", digest, "--sha256", digest, "--size", str(len(raw)))
+                    call(*prefix, *get, "--out", restored)
+                    self.assertEqual(restored.read_bytes(), raw)
+                    rejected = root / "rejected.bin"
+                    call(*prefix, "get", digest, "--sha256", "0" * 64,
+                         "--size", str(len(raw)), "--out", rejected, code=1)
+                    self.assertFalse(rejected.exists())
+            print("OLNM_PROVIDER_EVIDENCE " + json.dumps({
+                "providers": ["PythDRagoras", "MAKIMONO", "CaChereCyCle"],
+                "cold_online": True, "warm_offline": True, "cover_candidates": 3,
+                "cover_selected": 2, "actual_ci_verdict": None,
+                "verified_cache_roundtrip": True, "cache_wrong_digest_rejected": True,
+            }, sort_keys=True), flush=True)
+
     def test_pinned_launcher(self):
         self.call_onto("--help")
         result = self.call_onto("versions", "--json")
@@ -78,6 +150,22 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self.assertEqual(result.returncode, 0 if report["ok"] else 1, result.stderr)
         self.assertEqual(report["ok"], not report["findings"])
         return report
+
+    def test_parent_fleet_query_via_olnm(self):
+        parent = ROOT / ".olnm-live/parent"
+        self.env["OLNM_FLEET_ROOT"] = str(parent)
+        graph = self.root / "fleet.jsonld"
+        # Explicit local fixture: no remote graph fetch or repository execution.
+        graph.write_text(json.dumps({"@graph": [
+            {"@id": "ONTO/", "@type": "Repository", "repositoryId": 1,
+             "category": "target", "revision": "a" * 40},
+        ]}), encoding="utf-8")
+        args = ("query", "who", "ONTO", "--graph", graph, "--format", "json")
+        direct = self.invoke(parent / "tools/vendor_fleet_plan.py", *args)
+        delegated = self.invoke(ROOT / "olnm.py", "fleet", *args)
+        self.assertEqual((direct.returncode, delegated.returncode), (0, 0), delegated.stderr)
+        self.assertEqual(direct.json(), delegated.json())
+        self.assertEqual(delegated.json()["rows"][0]["repository"], "ONTO")
 
     def test_all_public_workflow_definitions_through_existing_oneliner(self):
         """One inventory, exact blobs, one RFP inspection per public checkout."""

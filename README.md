@@ -4,7 +4,7 @@
   <img src="https://myon-bioinformatics.github.io/OneLaunchNumerousModules/icon.png" width="160" height="160" alt="olnm のアイコン：巻物に Python ロゴと周辺の開発ツール">
 </p>
 
-bash/zsh 用の **252 個のシェル関数**と、それを Python・Node から名前で呼べる **31 個の Python API**。
+bash/zsh 用の **256 個のシェル関数**と、それを Python・Node から名前で呼べる **35 個の Python API**。
 ローカル GitHub（Gitea / Forgejo）・ワークフロー検査・パイプライン実行は NagoyAction へ転送する。
 実装は `olnm.py` 1 ファイル、実行時の Python 外部依存はゼロ。
 Python 3.12 以降（✅ 3.12 は SHA 照合で確認済み ／ 🧪 実装とテストは最新の 3.x ／ ⭐ 推奨: 最新の 3.x）、Linux（Ubuntu / WSL の Ubuntu）の bash/zsh を対象とする。
@@ -260,6 +260,9 @@ ghi --help
 printf '# Hello\n' | markdown to-html
 ascii_artist --help
 erroroadrunner --help
+makimono --help
+pythdragoras --help
+cacherecycle --help
 yourself --minimal --format json
 ```
 
@@ -272,6 +275,9 @@ yourself --minimal --format json
 | markdown | myon-bioinformatics/markdown の md-market | 同上。inventory / to-html / to-markdown / toc |
 | ascii_artist | myon-bioinformatics/ascii_artist | 同上 |
 | erroroadrunner | myon-bioinformatics/Err-o-RoadRunner | 同上。失敗証跡の診断 |
+| makimono | myon-bioinformatics/MAKIMONO | 同上。既定は portable-execution |
+| pythdragoras | myon-bioinformatics/PythDRagoras | 同上。conditions / set-cover |
+| cacherecycle | myon-bioinformatics/CaChereCyCle | 同上。cache / archive / spell |
 
 追加の単一ファイル群をolnm.pyへ重複コピーせず、各リポジトリの最小限の配布設定を利用する。
 供給元の実行時Python依存は空。ビルドバックエンドと開発用依存は実行時依存と区別する。
@@ -300,11 +306,40 @@ olnm の dial が offline / local のときは uv に `--offline` を付け、�
 同じダイヤルで読み込んだシェルでは `UV_OFFLINE=1` と `npm_config_offline=true` も設定されるので、`uvtest` や `nt` などが呼ぶ uv / npm もキャッシュだけを使い、通信を待たずにすぐ失敗する。
 uvのoffline指定は子ツールの通信を遮断しない。ghiのAPI操作等は供給元の仕様に従う。
 採用コミットは `_STDLIB_TOOLS` に完全SHAで固定し、olnm更新時に検証済みの版へ更新する。
-供給元6リポジトリのuv配布PRはmainへ統合済み。検証したmainの完全SHAを採用し、更新時にも取得・実行テストを行う。
+供給元はmain統合済みのコミットから選ぶ。検証したmainの完全SHAを採用し、更新時にも取得・実行テストを行う。
 
 olnmを介さず常用コマンドとして登録したい場合は、各リポジトリで `uv tool install .`。
 別プロジェクトからimportする場合は `uv add /絶対パス/リポジトリ` を使う。
 設定は build-system・既存モジュール・console script を中心とした最小限とし、実行時依存は増やさない。
+
+### 命題・キャッシュ・クロスランタイムと横断計画
+
+```sh
+olnm makimono portable-execution < request.json
+olnm makimono jsonl-log-archive --help
+olnm pythdragoras conditions < conditions.json
+olnm pythdragoras set-cover < coverage.json
+olnm cacherecycle cache --directory .cache/bytes put result.bin
+olnm cacherecycle cache --directory .cache/bytes get SHA256 --sha256 SHA256 --size BYTES --out restored.bin
+
+olnm ghi owner-repositories myon-bioinformatics --include-forks
+export OLNM_FLEET_ROOT=/path/to/trusted/myon-bioinformatics
+olnm fleet targets --checkouts ..
+olnm fleet impact ONTO:onto.py --checkouts ..
+olnm fleet test --checkouts .. --repos ONTO,TopOntoLogy --list
+```
+
+MAKIMONO の明示ルートは `portable-execution`、`jsonl-log-archive`、`budget-compression`、`chat-ui`、`frontends`、`trace-probe`、`stub-front`、`docker-logs`。
+既定は portable-execution。既存の console script に委譲し、MCP extras を自動追加
+しない（個別コマンドに必要な実行環境は供給元の仕様）。CCCC の asset 操作では
+明示的に `--store` を指定する。キャッシュ復元には独立した期待 SHA-256 と容量が必要。
+
+`fleet` は親 checkout の既存 `tools/vendor_fleet_plan.py` に argv をそのまま渡す。
+OLNM は checkout の取得・更新や全リポジトリの処理を自動実行しない。
+信頼済みの親 checkout を指定し、必要に応じて親の `--fetch` / `--apply` を
+明示する。dial は uv の取得を制御するが子ツールのネットワークを遮断しない。
+対象は既存 GHI・親の inventory を利用し、30件の名前を二重管理しない。
+集合被覆候補やキャッシュ復元は、実行済み CI の成功判定ではない。
 
 ### 失敗証跡からの再検査
 
@@ -1192,7 +1227,7 @@ python3 -m unittest discover -s tests -v
 ```
 
 forge 本体のテスト（偽 Forgejo による CLI / REST、実 Gitea 1.27.3 の CI）は NagoyAction 側にある。olnm のテストは、偽の `nagoyaction` で引数・終了コードの転送、forge があるときの dial の委譲と拒否、ダイヤル名を確認する。
-実際の forge 取得、外部サービスへの push、全 252 関数の副作用を伴う実行はこのテストでは行わない。docker / gh / systemctl などを呼ぶ関数は、偽のコマンドで渡す引数だけを確認する。
+実際の forge 取得、外部サービスへの push、全 256 関数の副作用を伴う実行はこのテストでは行わない。docker / gh / systemctl などを呼ぶ関数は、偽のコマンドで渡す引数だけを確認する。
 全関数の定義・名前の一意性、全 CLI 階層のヘルプ、代表例の実出力・終了コードを確認する。
 Python ワンライナー、Node の引数配列、JSON、stdin、空白を含むパス、uv の導入経路も確認する。
 追加の入力支援テストは bash / zsh の補完登録と候補、疑似端末での式入力と Tab、タイポ候補、不正JSON、Node/Bun不在時の案内を確認する。zsh / readline がない環境では該当ケースのみ skip。
@@ -1261,6 +1296,10 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 | `markdown(*args: str) -> int` | `raise SystemExit(olnm.markdown("--help"))` | markdown サブコマンドを使う | 固定コミットの単一ファイルツールをuvのキャッシュ経由で実行。 |
 | `ascii_artist(*args: str) -> int` | `raise SystemExit(olnm.ascii_artist("--help"))` | ascii_artist サブコマンドを使う | 固定コミットの単一ファイルツールをuvのキャッシュ経由で実行。 |
 | `erroroadrunner(*args: str) -> int` | `raise SystemExit(olnm.erroroadrunner("--help"))` | 失敗証跡の診断 | Err-o-RoadRunner を固定コミットで呼ぶ。 |
+| `makimono(*args: str) -> int` | `raise SystemExit(olnm.makimono("--help"))` | MAKIMONO CLI | 固定コミットの既存コマンドへ委譲。 |
+| `pythdragoras(*args: str) -> int` | `raise SystemExit(olnm.pythdragoras("--help"))` | PythDRagoras CLI | 固定コミットの既存コマンドへ委譲。 |
+| `cacherecycle(*args: str) -> int` | `raise SystemExit(olnm.cacherecycle("--help"))` | CaChereCyCle CLI | 固定コミットの既存コマンドへ委譲。 |
+| `fleet(*args: str) -> int` | `raise SystemExit(olnm.fleet("--help"))` | 親の横断計画 | OLNM_FLEET_ROOT の既存ツールへ委譲。 |
 | `yourself(*args: str) -> int` | `raise SystemExit(olnm.yourself("--minimal", "--format", "json"))` | yourself サブコマンドを使う | 登録・ダウンロード不要の同梱版 main(argv)。戻り値は終了コード。 |
 | `sections() -> list[str]` | `olnm.sections()` | `sections` | Section names in file order. |
 <!-- python-api:end -->
@@ -1325,6 +1364,10 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 | `ontautology` | 📦 OnTautoLogy CLI via uv's cached tool environment (exchange adds its RDF extra) |
 | `ascii_artist` | 📦 single-file ASCII CLI via uv's cached tool environment |
 | `erroroadrunner` | 📦 failure evidence and diagnosis via the pinned Err-o-RoadRunner CLI |
+| `makimono` | 📦 cross-runtime tools via MAKIMONO's pinned console scripts |
+| `pythdragoras` | 📦 named conditions and set-cover via pinned PythDRagoras |
+| `cacherecycle` | 📦 verified byte cache and archives via pinned CCCC |
+| `fleet` | 📦 parent repository fleet plan via an explicit trusted checkout |
 | `pyimp` | 📥 check if module is importable and where (pyimp numpy) |
 | `pymods` | 📦 list top-level importable third-party modules |
 | `pytest1` | 🧪 run unittest discover with plain python |

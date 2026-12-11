@@ -332,6 +332,29 @@ class StdlibCommands(unittest.TestCase):
             "erroroadrunner", *args])
         self.assertFalse((self.work / "diagnosis.json").exists())
 
+    def test_makimono_routes_are_canonical_console_scripts(self):
+        tool = olnm._STDLIB_TOOLS["makimono"]
+        for route, command in tool["routes"].items():
+            with self.subTest(route=route):
+                r = self.cli("makimono", route, "--help", "space $literal")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(r.json()["argv"][4:], [command, "--help", "space $literal"])
+                self.assertEqual(r.json()["stdin"], "stdin text")
+
+    def test_parent_fleet_forwarding(self):
+        parent = self.work / "parent checkout"
+        script = parent / "tools" / "vendor_fleet_plan.py"
+        script.parent.mkdir(parents=True)
+        script.write_text("import json, sys, os\nprint(json.dumps({'argv':sys.argv[1:],"
+                          "'cwd':os.getcwd(),'stdin':sys.stdin.read()}))\nraise SystemExit(7)\n")
+        env = dict(self.env, OLNM_FLEET_ROOT=str(parent))
+        args = ("test", "--repos", "ONTO,MAKIMONO", "-k", "space $literal")
+        result = self.cli("fleet", *args, env=env)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual(result.json(), {"argv": list(args), "cwd": str(self.work), "stdin": "stdin text"})
+        env.pop("OLNM_FLEET_ROOT")
+        self.assertEqual(self.cli("fleet", "targets", env=env).returncode, 127)
+
     def test_default_python_api(self):
         for name,tool in olnm._STDLIB_TOOLS.items():
             r=run_command(Command((sys.executable,'-c',f'import olnm,sys;sys.exit(olnm.{name}("--help"))')),cwd=self.work,env=self.env,stdin='',timeout=15)
@@ -381,7 +404,7 @@ class StdlibCommands(unittest.TestCase):
         self.assertFalse((self.work/'state').exists())
 
     def test_catalog_has_only_fixed_user_repository_sources(self):
-        self.assertEqual(set(olnm._STDLIB_TOOLS),{'xprobe','cli_args','ghi','markdown','ascii_artist','ontautology','onto','erroroadrunner'})
+        self.assertEqual(set(olnm._STDLIB_TOOLS),{'xprobe','cli_args','ghi','markdown','ascii_artist','ontautology','onto','erroroadrunner','makimono','pythdragoras','cacherecycle'})
         for name,t in olnm._STDLIB_TOOLS.items():
             self.assertRegex(t['commit'],r'^[a-f0-9]{40}$');self.assertIn(name,olnm.names());self.assertIn(name,olnm.public())
 

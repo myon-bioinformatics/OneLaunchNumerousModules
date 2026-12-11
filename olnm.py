@@ -129,6 +129,14 @@ ontautology() { python3 "$OLNM_PY" ontautology "$@"; }
 ascii_artist() { python3 "$OLNM_PY" ascii_artist "$@"; }
 # 📦 erroroadrunner: failure evidence and diagnosis via the pinned Err-o-RoadRunner CLI
 erroroadrunner() { python3 "$OLNM_PY" erroroadrunner "$@"; }
+# 📦 makimono: cross-runtime tools via MAKIMONO's pinned console scripts
+makimono() { python3 "$OLNM_PY" makimono "$@"; }
+# 📦 pythdragoras: named conditions and set-cover via pinned PythDRagoras
+pythdragoras() { python3 "$OLNM_PY" pythdragoras "$@"; }
+# 📦 cacherecycle: verified byte cache and archives via pinned CCCC
+cacherecycle() { python3 "$OLNM_PY" cacherecycle "$@"; }
+# 📦 fleet: parent repository fleet plan via an explicit trusted checkout
+fleet() { python3 "$OLNM_PY" fleet "$@"; }
 # 📥 pyimp: check if module is importable and where (pyimp numpy)
 pyimp() { python3 -c "import importlib,sys; m=importlib.import_module(sys.argv[1]); print(m.__name__, getattr(m,'__version__','?'), m.__file__)" "$1"; }
 # 📦 pymods: list top-level importable third-party modules
@@ -834,7 +842,7 @@ def mise(*args: str) -> int:
 
 
 # BEGIN STDLIB TOOL SOURCES (reviewed commits, no registry or setup step for users)
-_STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '70f1ec1a3b0c00f0081836ca48ce51ae011bb6a3'}, 'cli_args': {'repo': 'cli_args', 'command': 'cli_args', 'commit': '50624e31a78ff25ea8e9c03913bd18235432a4f3'}, 'ghi': {'repo': 'gh_identity', 'command': 'ghi', 'commit': '48ddef05c292cfcc613181aad4f055adc9548e6f'}, 'markdown': {'repo': 'markdown', 'command': 'md-market', 'commit': 'c0cab5feb6ea68f1c1b5442415572e2b9ad19ad5'}, 'ascii_artist': {'repo': 'ascii_artist', 'command': 'ascii_artist', 'commit': '6a2d66193cee7b24c4b3ec07a448de63e7002e99'}, 'ontautology': {'repo': 'OnTautoLogy', 'command': 'ontautology', 'commit': '6ba117e17b9bd9bbc09766d24b5981ca21e3c890', 'extras': {'exchange': 'exchange'}}, 'onto': {'repo': 'ONTO', 'command': 'onto', 'distribution': 'onto-shared', 'commit': 'f3d54f0bbb241d96d53abe4dd47876e85efe52e8', 'extras': {'exchange': 'exchange'}}, 'erroroadrunner': {'repo': 'Err-o-RoadRunner', 'command': 'erroroadrunner', 'commit': '78d4a56521b09fd9123f87b68a93307d9740fd90'}}
+_STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '70f1ec1a3b0c00f0081836ca48ce51ae011bb6a3'}, 'cli_args': {'repo': 'cli_args', 'command': 'cli_args', 'commit': '50624e31a78ff25ea8e9c03913bd18235432a4f3'}, 'ghi': {'repo': 'gh_identity', 'command': 'ghi', 'commit': '48ddef05c292cfcc613181aad4f055adc9548e6f'}, 'markdown': {'repo': 'markdown', 'command': 'md-market', 'commit': 'c0cab5feb6ea68f1c1b5442415572e2b9ad19ad5'}, 'ascii_artist': {'repo': 'ascii_artist', 'command': 'ascii_artist', 'commit': '6a2d66193cee7b24c4b3ec07a448de63e7002e99'}, 'ontautology': {'repo': 'OnTautoLogy', 'command': 'ontautology', 'commit': '6ba117e17b9bd9bbc09766d24b5981ca21e3c890', 'extras': {'exchange': 'exchange'}}, 'onto': {'repo': 'ONTO', 'command': 'onto', 'distribution': 'onto-shared', 'commit': 'f3d54f0bbb241d96d53abe4dd47876e85efe52e8', 'extras': {'exchange': 'exchange'}}, 'erroroadrunner': {'repo': 'Err-o-RoadRunner', 'command': 'erroroadrunner', 'commit': '78d4a56521b09fd9123f87b68a93307d9740fd90'}, 'makimono': {'repo': 'MAKIMONO', 'command': 'makimono-portable-execution', 'commit': 'c69a411f45358e9e583cfef39881dfb79037274f', 'routes': {'portable-execution': 'makimono-portable-execution', 'jsonl-log-archive': 'makimono-jsonl-log-archive', 'budget-compression': 'makimono-budget-compression', 'chat-ui': 'makimono-chat-ui', 'frontends': 'makimono-frontends', 'trace-probe': 'makimono-trace-probe', 'stub-front': 'makimono-stub-front', 'docker-logs': 'makimono-docker-logs'}}, 'pythdragoras': {'repo': 'PythDRagoras', 'command': 'pythdragoras', 'commit': 'd250f445dc575e43db9141e580a02ce6ec1691e2'}, 'cacherecycle': {'repo': 'CaChereCyCle', 'command': 'cacherecycle', 'commit': 'ce0acaf0f981da47a9cebfc4f29171fcd60d5a3e'}}
 # END STDLIB TOOL SOURCES
 
 
@@ -848,7 +856,11 @@ def _stdlib_tool(name: str, *args: str) -> int:
     offline = ["--offline"] if read_dial() <= 1 else []
     # A nested uv invocation also needs the offline restriction.
     env = dict(os.environ, UV_OFFLINE="1") if offline and name == "onto" else None
-    return subprocess.run([executable, *offline, "tool", "run", "--from", source, tool["command"], *args], env=env).returncode
+    command = tool["command"]
+    if args and args[0] in tool.get("routes", {}):
+        command = tool["routes"][args[0]]
+        args = args[1:]
+    return subprocess.run([executable, *offline, "tool", "run", "--from", source, command, *args], env=env).returncode
 
 
 def onto(*args: str) -> int:
@@ -889,6 +901,34 @@ def ascii_artist(*args: str) -> int:
 def erroroadrunner(*args: str) -> int:
     """Forward failure diagnosis to the pinned Err-o-RoadRunner CLI."""
     return _stdlib_tool("erroroadrunner", *args)
+
+
+def makimono(*args: str) -> int:
+    """Delegate to MAKIMONO's existing fixed-SHA CLI."""
+    return _stdlib_tool("makimono", *args)
+
+
+def pythdragoras(*args: str) -> int:
+    """Delegate to PythDRagoras's existing fixed-SHA CLI."""
+    return _stdlib_tool("pythdragoras", *args)
+
+
+def cacherecycle(*args: str) -> int:
+    """Delegate to CaChereCyCle's existing fixed-SHA CLI."""
+    return _stdlib_tool("cacherecycle", *args)
+
+
+def fleet(*args: str) -> int:
+    """Forward to the parent's fleet planner in an explicitly trusted checkout."""
+    root = os.environ.get("OLNM_FLEET_ROOT")
+    if not root:
+        print("Set OLNM_FLEET_ROOT to the trusted myon-bioinformatics parent checkout.", file=sys.stderr)
+        return 127
+    script = Path(root).expanduser().resolve() / "tools" / "vendor_fleet_plan.py"
+    if not script.is_file():
+        print("Fleet planner not found in OLNM_FLEET_ROOT.", file=sys.stderr)
+        return 127
+    return subprocess.run([sys.executable, "-S", str(script), *args]).returncode
 
 
 def _yourself_namespace() -> dict:
@@ -1289,6 +1329,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("tools", help="optional uv/mise/Node/Bun/Go/Rust setup and project-local usage (no installation)"); s.add_argument("name", nargs="?", choices=["uv", "mise", "node", "npm", "npx", "bun", "bunx", "go", "rust", "rustc", "cargo", "rustup"],help="🧰 one runtime (default: all)")
     s = sp.add_parser("mise", help="forward arguments to mise (exec can auto-install; use --help for olnm wrapper help)"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to mise")
     s = sp.add_parser("yourself", help="bundled environment report; accepts upstream yourself options directly"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to yourself")
+    s = sp.add_parser("fleet", help="forward to parent fleet planner (set OLNM_FLEET_ROOT)")
+    s.add_argument("args", nargs=argparse.REMAINDER)
     for name in _STDLIB_TOOLS:
         s = sp.add_parser(name, help="default stdlib-only command via uv's pinned tool cache"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to the tool")
     s = sp.add_parser("dial", help="🎛️ show / set: offline · local · mirror · github (0-3 also work)")
@@ -1315,6 +1357,8 @@ def _after_dashdash(args: list[str]) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["fleet"] and (argv[1:] not in (["-h"], ["--help"]) or os.environ.get("OLNM_FLEET_ROOT")):
+        return fleet(*_after_dashdash(argv[1:]))
     if argv and argv[0] in _STDLIB_TOOLS:
         return _stdlib_tool(argv[0], *_after_dashdash(argv[1:]))
     if argv[:1] == ["hub"]:
