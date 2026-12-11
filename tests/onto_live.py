@@ -618,8 +618,30 @@ class TestLiveWorkflowFleet(unittest.TestCase):
                                              + "\nrun = " + json.dumps(command)
                                              + "\ntimeout_seconds = 60\n")
                                 definition.write_text(body, encoding="utf-8")
-                                execution = call("nagoyaction", "run", definition, "--offline", "--json").json()
-                                self.assertEqual(execution["exit"], 0)
+                                # Collect mode requires explicit dependency receipts
+                                # and streamed child logs. The diagnostic children
+                                # already receive --offline; this is not a network
+                                # step or a request to reuse a historical CI verdict.
+                                ledger = temporary / "historical.jsonl"
+                                plan = call("nagoyaction", "show", definition, "--json").json()
+                                self.assertEqual([step["name"] for step in plan["steps"]],
+                                                 ["original", "restored"])
+                                self.assertEqual([step["needs"] for step in plan["steps"]],
+                                                 [[], ["original"]])
+                                self.assertFalse(any(step["network"] for step in plan["steps"]))
+                                call("nagoyaction", "run", definition, "--ledger", ledger)
+                                observations = [json.loads(line) for line in ledger.read_bytes().split(b"\n") if line]
+                                self.assertEqual(observations[0]["kind"], "plan")
+                                self.assertEqual(observations[0]["plan"], plan)
+                                self.assertEqual(len(observations), 5)
+                                self.assertEqual([row["status"] for row in observations[1:]],
+                                                 ["started", "completed", "started", "completed"])
+                                self.assertEqual([row["step"] for row in observations[1:]],
+                                                 ["original", "original", "restored", "restored"])
+                                self.assertEqual({row["run_id"] for row in observations},
+                                                 {observations[0]["run_id"]})
+                                self.assertEqual([row["effective_exit_code"] for row in observations[1:]
+                                                  if row["status"] == "completed"], [0, 0])
                                 aoi_reports = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
                                 for report in aoi_reports:
                                     self.assertEqual(report["schema"], "sentinel-report/v1")
