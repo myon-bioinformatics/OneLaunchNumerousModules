@@ -379,7 +379,7 @@ olnm nagoyaction ledger history ci.jsonl
 ```
 
 既存の live CI では固定した NagoyAction #166（#165 の圧縮を含む）と
-Err-o-RoadRunner #204 の uv 配布を実際に呼び、初回取得後は隔離した uv キャッシュを
+Err-o-RoadRunner #208 の uv 配布を実際に呼び、初回取得後は隔離した uv キャッシュを
 offline dial で再利用する。sentinel の成功・失敗、4工程の失敗から依存閉包3工程への
 再実行、失敗が残った場合の終了コード、圧縮後の再診断・再実行、完全復元、
 破損拒否、成功後の再試行拒否を検証する。
@@ -387,6 +387,20 @@ offline dial で再利用する。sentinel の成功・失敗、4工程の失敗
 olnm は JSONL の解析・実行・保存を再実装しない。NagoyAction が実行と履歴を、
 Err-o-RoadRunner が診断を担当する。既存の生の collect receipt の単独診断は
 `olnm erroroadrunner squad --pipeline-receipt run.jsonl` に委譲する。
+
+親が保存した `parent-audit/1` の Issue・PR・CI 観測も EoRR の既存 `squad` に渡せる。
+
+```sh
+olnm erroroadrunner squad --parent-audit audit.json --repository Err-o-RoadRunner --offline --squads none --report-json diagnosis.json
+```
+
+`--repository` は snapshot 内のリポジトリ名。EoRR が生の観測と不明点を
+`parent_audit_observation` に保持する。保存時の `FAILED`、収集の欠落、head 不一致を
+現在の CI 成否へ読み替えず、`current_ci_failed` は `null` のままにする。
+終了コード 0 は診断レポートの生成成功を表し、CI の成功や完全な観測を保証しない。
+不正 JSON・schema は失敗となり、診断レポートを生成しない。
+取得と現在の状態確認は親の役割であり、このコマンドは GitHub 取得や再実行を行わない。
+既存の live CI で初回取得・offline 再利用の両方と、不正入力・原本上書きの拒否を検証する。
 
 ## yourself：登録なしの環境レポート
 
