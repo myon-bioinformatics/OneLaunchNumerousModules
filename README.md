@@ -326,6 +326,10 @@ olnm nagoyaction run pipeline.toml --retry-ledger ci.jsonl --diagnose-with olnm 
 診断結果は実行コマンドの提供元ではなく、信頼済み TOML の部分選択にだけ使われる。
 選んだ工程の前提は実行するため、部分成功は全体の成功ではない。
 
+既存の live CI では固定した NagoyAction #164 と Err-o-RoadRunner の uv 配布を実際に呼び、
+初回取得後は隔離した uv キャッシュを offline dial で再利用する。4工程の失敗から
+依存閉包3工程への再実行、同じ JSONL の追記、成功後の再試行拒否を検証する。
+
 olnm は JSONL の解析・実行・保存を再実装しない。NagoyAction が実行と履歴を、
 Err-o-RoadRunner が診断を担当する。既存の生の collect receipt の単独診断は
 `olnm erroroadrunner squad --pipeline-receipt run.jsonl` に委譲する。

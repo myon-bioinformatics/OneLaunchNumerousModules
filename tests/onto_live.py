@@ -178,6 +178,66 @@ class TestLiveWorkflowFleet(unittest.TestCase):
                 observations.append(document)
             self.assertEqual(*observations)
 
+    def test_real_erroroadrunner_retry_via_olnm_with_warm_tool_cache(self):
+        """Real pinned diagnostic tool + real NagoyAction, no fake argv provider."""
+        env = dict(self.env, UV_CACHE_DIR=str(self.root / "uv-cache"),
+                   UV_TOOL_DIR=str(self.root / "uv-tools"))
+        env.pop("UV_OFFLINE", None)
+        # Install the exact pinned diagnostic CLI through OLNM's normal route,
+        # then use the same isolated cache without another network resolution.
+        dial = Path(env["DIAL_FILE"])
+        dial.write_text("3\n")
+        def call(*args, code=0):
+            result = run_cli(ROOT / "olnm.py", *args, cwd=self.root, env=env,
+                             python_options=("-S", "-B"), timeout=180)
+            self.assertFalse(result.timed_out or result.output_limited, result.stderr)
+            self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+            return result
+        self.assertIn("squad", call("erroroadrunner", "--help").stdout)
+        dial.write_text("0\n")
+        self.assertIn("squad", call("erroroadrunner", "--help").stdout)
+        helper = self.root / "job.py"
+        helper.write_text(
+            "import sys\nfrom pathlib import Path\n"
+            "with Path('calls.txt').open('a', encoding='utf-8') as f: f.write(sys.argv[1] + '\\n')\n"
+            "raise SystemExit(7 if sys.argv[1] == 'verify' and Path('fail').exists() else 0)\n",
+            encoding="utf-8")
+        definition = self.root / "pipeline with spaces.toml"
+        steps = [("prepare", []), ("verify", ["prepare"]), ("finish", ["verify"]),
+                 ("independent", [])]
+        body = 'name = "olnm-retry"\nfailure_policy = "collect"\n'
+        for name, needs in steps:
+            body += ("\n[[step]]\nname = " + json.dumps(name)
+                     + "\nrun = " + json.dumps([sys.executable, "-I", "-S", "-B", "job.py", name])
+                     + "\nneeds = " + json.dumps(needs) + "\ntimeout_seconds = 10\n")
+        definition.write_text(body, encoding="utf-8")
+        ledger = self.root / "CI 履歴.jsonl"
+        calls = self.root / "calls.txt"
+        (self.root / "fail").touch()
+        call("nagoyaction", "run", definition, "--ledger", ledger, code=7)
+        self.assertEqual(calls.read_text().splitlines(), ["prepare", "verify", "independent"])
+        initial = ledger.read_bytes()
+        opts = ("--retry-ledger", ledger, "--diagnose-with",
+                sys.executable, ROOT / "olnm.py", "erroroadrunner")
+        preview = call("nagoyaction", "show", definition, *opts, "--json").json()
+        self.assertEqual([s["name"] for s in preview["steps"]], ["prepare", "verify", "finish"])
+        self.assertEqual(ledger.read_bytes(), initial)
+        (self.root / "fail").unlink()
+        calls.unlink()
+        call("nagoyaction", "run", definition, *opts)
+        self.assertEqual(calls.read_text().splitlines(), ["prepare", "verify", "finish"])
+        self.assertTrue(ledger.read_bytes().startswith(initial))
+        rows = [json.loads(line) for line in ledger.read_bytes().split(b"\n") if line]
+        self.assertEqual(sum(row.get("kind") == "plan" for row in rows), 2)
+        diagnosis = next(row for row in rows if row.get("kind") == "diagnosis")
+        self.assertFalse(diagnosis["observation"]["provenance_verified"])
+        self.assertFalse(diagnosis["observation"]["rerun_performed"])
+        self.assertEqual(list(self.root.glob("*.json")), [])
+        self.assertEqual(list(self.root.glob("*.jsonl")), [ledger])
+        final = ledger.read_bytes()
+        call("nagoyaction", "run", definition, *opts, code=2)
+        self.assertEqual(ledger.read_bytes(), final)
+
     def test_workflow_policy_finding_is_not_lost_by_oneliner(self):
         """Use the provider's actual failure status and YAML reader, not a second parser."""
         directory = self.root / ".github/workflows"
