@@ -135,6 +135,46 @@ jobs:
                 /tools/
                 /vendor/
               sparse-checkout-cone-mode: false
+          - name: Checkout verified BlueProbe for saved media regression
+            if: github.event_name != 'push'
+            uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            with:
+              repository: myon-bioinformatics/BlueProbe
+              ref: 1a855f50a1071e57a72fc363528b12be60c50172
+              path: .olnm-live/blueprobe
+              persist-credentials: false
+              sparse-checkout: |
+                /blueprobe.py
+                /probelib/
+                /vendor/
+              sparse-checkout-cone-mode: false
+          - name: Checkout verified SciSeqInfSuites for saved media regression
+            if: github.event_name != 'push'
+            uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            with:
+              repository: myon-bioinformatics/SciSeqInfSuites
+              ref: e717545c4ed4cc7477e9a01e64028b37d26217b9
+              path: .olnm-live/ssis
+              persist-credentials: false
+              sparse-checkout: |
+                /ssis.py
+                /ssislib/
+                /vendor/
+              sparse-checkout-cone-mode: false
+          - name: Checkout verified TalkCompress for saved media regression
+            if: github.event_name != 'push'
+            uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            with:
+              repository: myon-bioinformatics/TalkCompress
+              ref: 41bce2594d17a1212d4601557cd54d7e9fa08cc8
+              path: .olnm-live/talkcompress
+              persist-credentials: false
+              sparse-checkout: |
+                /talkcompress.py
+                /talklib/
+                /shared/
+                /vendor/
+              sparse-checkout-cone-mode: false
       - name: Restore xprobe's existing locked reader tools
         if: github.event_name != 'push'
         run: npm ci --prefix .olnm-live/xprobe/tests/js --no-audit --no-fund

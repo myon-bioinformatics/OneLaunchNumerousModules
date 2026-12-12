@@ -341,6 +341,18 @@ class StdlibCommands(unittest.TestCase):
                 self.assertEqual(r.json()["argv"][4:], [command, "--help", "space $literal"])
                 self.assertEqual(r.json()["stdin"], "stdin text")
 
+    def test_makimono_source_offline_preserves_request_and_exit_code(self):
+        (self.work / "dial").write_text("0\n")
+        result = self.cli("makimono", "source", "saved post.json",
+                          env=dict(self.env, BACKEND_EXIT="2"))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.json()["argv"], [
+            "--offline", "tool", "run", "--from",
+            "git+https://github.com/myon-bioinformatics/MAKIMONO.git@" +
+            olnm._STDLIB_TOOLS["makimono"]["commit"],
+            "makimono-source", "saved post.json"])
+        self.assertEqual(result.json()["stdin"], "stdin text")
+
     def test_parent_fleet_forwarding(self):
         parent = self.work / "parent checkout"
         script = parent / "tools" / "vendor_fleet_plan.py"
