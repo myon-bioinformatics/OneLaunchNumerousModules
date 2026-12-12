@@ -341,6 +341,36 @@ OLNM は checkout の取得・更新や全リポジトリの処理を自動実�
 対象は既存 GHI・親の inventory を利用し、30件の名前を二重管理しない。
 集合被覆候補やキャッシュ復元は、実行済み CI の成功判定ではない。
 
+### 保存済み CI 成果物の診断
+
+ダウンロード済みの artifact ZIP は、既存の Err-o-RoadRunner `digest` で展開せずに確認できる。
+
+```sh
+olnm erroroadrunner digest junit-py3.x.zip --limit 5 --width 300 --list
+```
+
+各 JUnit XML のテスト件数・失敗・エラー・スキップ数と、失敗したテスト名を表示する。
+件数は保存された `testcase` 要素の観測値で、元の suite 合計や subtest 数とは区別する。
+`--limit` は表示する失敗数、`--width` は失敗メッセージの長さを制限する。
+元の ZIP は変更せず、別の診断ファイルも作らない。XML 単体やディレクトリも渡せる。
+
+| 終了コード | 意味 |
+|---|---|
+| `0` | 渡した証跡を解析した範囲で失敗なし |
+| `1` | JUnit の失敗・エラー、または対応するブラウザ証跡の失敗あり |
+| `2` | ZIP の破損、入力の欠落、不正な XML / JSON、サイズ上限超過などで検証できない入力あり |
+
+対象は渡したファイルだけ。終了 `0` は必要なレポートがすべて揃ったことや、現在の CI の成功を保証しない。
+収集側の `collection.json` がある場合は、`commit_sha`、`complete`、`missing_reports` も確認する。
+
+```sh
+olnm erroroadrunner digest failure-identity.zip --json collection.json --keys complete,missing_reports,commit_sha
+```
+
+この JSON 表示は読取結果であり、`complete: false` を終了コード `1` に変換しない。
+`workflow-fleet.jsonl` など未対応の形式は件数と名前の表示に留まり、内容の成否は判定しない。
+`digest` は保存済み証跡の読取だけを行い、GitHub からの追加取得やテストの再実行は行わない。
+
 ### 失敗証跡からの再検査
 
 [NagoyAction #163](https://github.com/myon-bioinformatics/NagoyAction/pull/163) 以降の
@@ -379,7 +409,7 @@ olnm nagoyaction ledger history ci.jsonl
 ```
 
 既存の live CI では固定した NagoyAction #166（#165 の圧縮を含む）と
-Err-o-RoadRunner #208 の uv 配布を実際に呼び、初回取得後は隔離した uv キャッシュを
+Err-o-RoadRunner #210 の uv 配布を実際に呼び、初回取得後は隔離した uv キャッシュを
 offline dial で再利用する。sentinel の成功・失敗、4工程の失敗から依存閉包3工程への
 再実行、失敗が残った場合の終了コード、圧縮後の再診断・再実行、完全復元、
 破損拒否、成功後の再試行拒否を検証する。

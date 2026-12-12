@@ -411,10 +411,12 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             return result
         self.assertIn("squad", call("erroroadrunner", "--help").stdout)
         self._observe_saved_parent_audit(call, dial=3)
+        self._digest_saved_test_report(call, dial=3)
         call("pythdragoras", "--help")
         dial.write_text("0\n")
         self.assertIn("squad", call("erroroadrunner", "--help").stdout)
         self._observe_saved_parent_audit(call, dial=0)
+        self._digest_saved_test_report(call, dial=0)
         self._replay_harvested_diagnostics(call, env)
         # A successful command stays on the sentinel's light STOP path.
         sentinel = ("erroroadrunner", "run", "--offline", "--squads", "none",
@@ -519,6 +521,45 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             "attempts": 3, "diagnoses": 2, "archived_segments": 2,
             "expanded_bytes": len(expanded), "compacted_bytes": len(final),
             "persistent_json": 0, "persistent_jsonl": 1,
+        }, sort_keys=True), flush=True)
+
+    def _digest_saved_test_report(self, call, *, dial):
+        """Digest completed ordinary-test evidence through the pinned CLI."""
+        from hashlib import sha256
+        from zipfile import ZipFile
+
+        source = ROOT / "reports/junit.xml"
+        self.assertTrue(source.is_file(), "ordinary tests must finish before the live audit")
+        raw = source.read_bytes()
+        with tempfile.TemporaryDirectory(prefix="artifact-digest-", dir=self.root) as directory:
+            root = Path(directory)
+            archive = root / "ordinary tests.zip"
+            with ZipFile(archive, "w") as saved:
+                saved.writestr("junit.xml", raw)
+            archived = archive.read_bytes()
+            working_entries = set(self.root.iterdir())
+            result = call("erroroadrunner", "digest", archive, "--limit", "5", "--width", "300")
+            self.assertRegex(result.stdout,
+                             r"(?m)^junit junit\.xml: tests=[1-9][0-9]* failures=0 errors=0 skipped=0$")
+            self.assertIn("failing testcases: 0\n", result.stdout)
+            self.assertIn("unverifiable inputs: 0\n", result.stdout)
+
+            truncated = root / "truncated.ZIP"
+            damaged = archived[:len(archived) // 2]
+            truncated.write_bytes(damaged)
+            missing = root / "not-collected.zip"
+            call("erroroadrunner", "digest", truncated, code=2)
+            call("erroroadrunner", "digest", missing, code=2)
+            self.assertEqual(archive.read_bytes(), archived)
+            self.assertEqual(truncated.read_bytes(), damaged)
+            self.assertEqual(set(root.iterdir()), {archive, truncated})
+            self.assertEqual(set(self.root.iterdir()), working_entries)
+        self.assertEqual(source.read_bytes(), raw)
+        print("OLNM_ARTIFACT_DIGEST_EVIDENCE " + json.dumps({
+            "dial": dial, "source": "reports/junit.xml", "source_sha256": sha256(raw).hexdigest(),
+            "archive_exit": 0, "truncated_zip_exit": 2, "missing_zip_exit": 2,
+            "source_unchanged": True, "archive_unchanged": True, "extracted_files": 0,
+            "coverage": "supplied_files_only",
         }, sort_keys=True), flush=True)
 
     def _observe_saved_parent_audit(self, call, *, dial):
@@ -764,6 +805,20 @@ class TestLiveWorkflowFleet(unittest.TestCase):
                                     self.assertEqual(record["error_type"], "AssertionError")
                                     self.assertIn("inventory diff", record["message"])
                                     self.assertEqual(errors[0]["kind"], "assertion")
+                                    digest = call("erroroadrunner", "digest", source,
+                                                  "--limit", "1", "--width", "300", code=1)
+                                    self.assertIn("tests=1 failures=1 errors=0 skipped=0", digest.stdout)
+                                    self.assertIn(record["test_id"], digest.stdout)
+                                    self.assertIn("failing testcases: 1\n", digest.stdout)
+                                    self.assertIn("unverifiable inputs: 0\n", digest.stdout)
+                                    self.assertEqual(source.read_bytes(), raw)
+                                    print("OLNM_ARTIFACT_DIGEST_EVIDENCE " + json.dumps({
+                                        "source": row["id"], "source_sha256": row["sha256"],
+                                        "historical_failure_exit": 1, "failing_testcases": 1,
+                                        "observed_testcases": 1, "scope": "saved_testcase_elements",
+                                        "unverifiable_inputs": 0, "source_unchanged": True,
+                                        "current_ci_failed": None,
+                                    }, sort_keys=True), flush=True)
                                 else:
                                     self.assertEqual(record["test_id"],
                                         "ci.recovery.run-48775074258.attempt-1::job-149949123113 (failure)")
