@@ -172,7 +172,7 @@ jobs:
       actions: read
       issues: write
       pull-requests: read
-    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-repo-heartbeat.yml@65d152d65b473a56ae735d0cfe689a3205bfb0fc # parent #634
+    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-repo-heartbeat.yml@f3a140111b3e1ded11d802f41fd9baddae57d0c3 # parent #634
     with:
       write: ${{ github.event_name == 'schedule' }}
 
