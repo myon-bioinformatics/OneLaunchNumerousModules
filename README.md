@@ -1262,6 +1262,8 @@ GitHub に届かない閉域網でも止まらず、検査できなかった項�
 
 既存の TOML は `olnm nagoyaction doctor pipeline.toml`、`olnm nagoyaction show pipeline.toml --json`、`olnm nagoyaction run pipeline.toml --dry-run` でそのまま調査できる。実行時は明示的に `--dry-run` を外す。CI の独立した横断検証は gh_identity の公開リポジトリ一覧と固定 SHA の workflow blob を使い、OLNM の `run ghlint --rfp` 経由で NagoyAction/xprobe に委譲する。リポジトリごとの独立した読取・検査を最大4並列にし、一覧順に単一の JSONL へ記録する。既定ブランチの SHA 取得は GHI の `branch_ref()` を使い、コミット詳細を取得しない。ブランチの存在・リポジトリ・名前・SHA を照合し、不明なら未検証とする。SHA 取得と workflow 一覧取得の時間も個別に計測する。各工程の `timing_ns` と並列数を同じ記録に含め、異常時も他のリポジトリの検査を継続する。キャッシュヒットが実測0件だった同一監査内 blob キャッシュは再導入せず、全ファイルの同一性確認と RFP 検査を維持する。既存 CI の PR・日次 schedule で読み取り専用検証し、既存 JUnit 成果物内の `workflow-fleet.jsonl` に検査範囲・未検証・実際の RFP 指摘を保存する。通常 CI では同じ unittest テスト群を pytest で一度だけ実行し、native JUnit と既存の failure-identity を維持する。ローカルの unittest 入口と follow-main の独立検査は変更しない。GitHub Actions 固有の権限・サービス・公開・トリガーや全実機能の再実行とは区別する。
 
+通常テストは GitHub Actions の `background` で実行し、その間に横断監査用の固定版を別々の `.olnm-live/` 配下へ `parallel` で取得する。環境セットアップは先に完了させ、通常テストの JUnit を読む live 検査の前で `wait` する。外部 checkout は通常テストの自リポジトリ用 import 検査の対象に含めない。待機で通常テストの失敗を引き継ぎ、既存の JUnit 保存と failure-identity へ渡す。
+
 ## 困ったとき
 
 | 症状 | 確認・対処 |

@@ -41,7 +41,9 @@ class ScriptsDescribeThemselves(unittest.TestCase):
                 fleet.check_imports(root, path.name)
 
     def test_no_top_level_vendor_package_imports(self):
-        assert fleet.check_no_vendor_package_imports(ROOT) == []
+        # Provider checkouts are prepared beside the tests in CI; their source
+        # belongs to each provider and may still be arriving during this scan.
+        assert fleet.check_no_vendor_package_imports(ROOT, skip=(".olnm-live",)) == []
 
 
 class SharedJUnitHandoffTests(unittest.TestCase):
@@ -58,6 +60,13 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertEqual(job.count("uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml"), 1)
         self.assertIn("OLNM_TEST_UV: '1'", job)
         self.assertNotIn("continue-on-error: true", job)
+        producer = job.index("id: shell-tests")
+        joined = job.index("- wait: shell-tests")
+        consumer = job.index("name: Smoke test pinned ONTO and OLNM workflow delegation")
+        self.assertIn("background: true", job[producer:job.index("      - parallel:")])
+        self.assertLess(producer, joined)
+        self.assertLess(joined, consumer)
+        self.assertEqual(job.count("- wait: shell-tests"), 1)
         upload = job.split("name: Preserve raw JUnit (including failed tests)", 1)[1]
         self.assertIn("if: ${{ !cancelled() }}", upload)
         self.assertIn("name: junit-py3.x", upload)
