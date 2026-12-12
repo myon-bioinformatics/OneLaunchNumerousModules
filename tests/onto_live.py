@@ -446,6 +446,14 @@ class TestLiveWorkflowFleet(unittest.TestCase):
                 observations.append(document)
             self.assertEqual(*observations)
 
+        # A required but absent pytest target must not become a zero-check pass.
+        args = ("localci", "run", "--strict", "--seed", "7", "--pytest", "missing_tests", "--root", self.root)
+        direct = self.invoke(self.nagoya, *args)
+        delegated = self.invoke(ROOT / "olnm.py", "nagoyaction", *args)
+        self.assertEqual((direct.returncode, delegated.returncode), (1, 1), delegated.stderr)
+        self.assertEqual((direct.stdout, direct.stderr), (delegated.stdout, delegated.stderr))
+        self.assertIn("missing_tests", delegated.stderr)
+
     def test_real_erroroadrunner_retry_via_olnm_with_warm_tool_cache(self):
         """Real pinned diagnostic tool + real NagoyAction, no fake argv provider."""
         env = dict(self.env, UV_CACHE_DIR=str(self.root / "uv-cache"),
@@ -464,11 +472,13 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self.assertIn("squad", call("erroroadrunner", "--help").stdout)
         self._observe_saved_parent_audit(call, dial=3)
         self._digest_saved_test_report(call, dial=3)
+        self._observe_saved_junit_signals(call)
         call("pythdragoras", "--help")
         dial.write_text("0\n")
         self.assertIn("squad", call("erroroadrunner", "--help").stdout)
         self._observe_saved_parent_audit(call, dial=0)
         self._digest_saved_test_report(call, dial=0)
+        self._observe_saved_junit_signals(call)
         self._replay_harvested_diagnostics(call, env)
         # A successful command stays on the sentinel's light STOP path.
         sentinel = ("erroroadrunner", "run", "--offline", "--squads", "none",
@@ -593,7 +603,7 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             result = call("erroroadrunner", "digest", archive, "--limit", "5", "--width", "300")
             self.assertRegex(result.stdout,
                              r"(?m)^junit junit\.xml: tests=[1-9][0-9]* failures=0 errors=0 skipped=0$")
-            self.assertIn("failing testcases: 0\n", result.stdout)
+            self.assertIn("failing JUnit records: 0\n", result.stdout)
             self.assertIn("unverifiable inputs: 0\n", result.stdout)
 
             truncated = root / "truncated.ZIP"
@@ -613,6 +623,74 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             "source_unchanged": True, "archive_unchanged": True, "extracted_files": 0,
             "coverage": "supplied_files_only",
         }, sort_keys=True), flush=True)
+
+    def _observe_saved_junit_signals(self, call):
+        """The real launcher preserves failure and unavailable-evidence signals."""
+        cases = (
+            ("failure", '<testsuite xmlns="urn:junit"><testcase name="failure">'
+             '<failure message="expected failure"/></testcase></testsuite>',
+             "tests=1 failures=1 errors=0 skipped=0", True),
+            ("collection", '<j:testsuite xmlns:j="urn:junit" name="collection">'
+             '<j:error message="collection failed"/></j:testsuite>',
+             "tests=0 failures=0 errors=1 skipped=0", True),
+            ("skipped", '<testsuite xmlns="urn:junit"><testcase name="skip">'
+             '<skipped/></testcase></testsuite>',
+             "tests=1 failures=0 errors=0 skipped=1", False),
+            ("passed", '<testsuite xmlns="urn:junit"><testcase name="pass"/></testsuite>',
+             "tests=1 failures=0 errors=0 skipped=0", False),
+        )
+        with tempfile.TemporaryDirectory(prefix="junit-signals-", dir=self.root) as directory:
+            root = Path(directory)
+            source, report = root / "observed.xml", root / "diagnosis.json"
+            command = (sys.executable, "-I", "-S", "-B", "-c", "pass")
+            args = ("erroroadrunner", "run", "--offline", "--squads", "none",
+                    "--format", "short", "--junit", source, "--report-json", report)
+            for name, xml, summary, failed in cases:
+                with self.subTest(junit=name):
+                    source.write_text(xml, encoding="utf-8")
+                    raw = source.read_bytes()
+                    digest = call("erroroadrunner", "digest", source, code=int(failed))
+                    self.assertIn("junit observed.xml: " + summary, digest.stdout)
+                    report.unlink(missing_ok=True)
+                    result = call(*args, "--exit-mode", "signal", "--", *command,
+                                  code=int(failed))
+                    if failed:
+                        observed = json.loads(report.read_text(encoding="utf-8"))
+                        self.assertIs(observed["outcome"]["junit_failure"], True)
+                        self.assertEqual(observed["outcome"]["raw_exit_code"], 0)
+                        # Child mode preserves the successful process exit even
+                        # when its supplied JUnit requires investigation.
+                        call(*args, "--exit-mode", "child", "--", *command)
+                    else:
+                        self.assertIn("sentinel: STOP exit=0", result.stdout)
+                        self.assertFalse(report.exists())
+                    self.assertEqual(source.read_bytes(), raw)
+
+            for unavailable in (b"<testsuite>", b"<unrelated/>", None):
+                report.unlink(missing_ok=True)
+                source.unlink(missing_ok=True)
+                if unavailable is not None:
+                    source.write_bytes(unavailable)
+                result = call(*args, "--exit-mode", "signal", "--", *command, code=1)
+                self.assertNotIn("sentinel: STOP", result.stdout)
+                observed = json.loads(report.read_text(encoding="utf-8"))
+                self.assertIn("junit_evidence_invalid", observed["escalation_reasons"])
+                self.assertFalse(observed["outcome"]["junit_failure"])
+                self.assertTrue(observed["triage"]["not_found"])
+            # Missing JUnit must not erase a separately observed child failure.
+            call(*args, "--exit-mode", "child", "--", *command[:-1],
+                 "raise SystemExit(7)", code=7)
+            observed = json.loads(report.read_text(encoding="utf-8"))
+            self.assertEqual(observed["outcome"]["raw_exit_code"], 7)
+            self.assertIn("non_zero_exit", observed["escalation_reasons"])
+            self.assertIn("junit_evidence_invalid", observed["escalation_reasons"])
+            known_failure = root / "failed.xml"
+            known_failure.write_text(cases[0][1], encoding="utf-8")
+            call(*args, "--junit", known_failure, "--exit-mode", "signal", "--", *command, code=1)
+            observed = json.loads(report.read_text(encoding="utf-8"))
+            self.assertIs(observed["outcome"]["junit_failure"], True)
+            self.assertTrue({"junit_failure", "junit_evidence_invalid"}
+                            <= set(observed["escalation_reasons"]))
 
     def _observe_saved_parent_audit(self, call, *, dial):
         """The pinned diagnostic owner preserves unknowns through the real launcher."""
@@ -861,7 +939,7 @@ class TestLiveWorkflowFleet(unittest.TestCase):
                                                   "--limit", "1", "--width", "300", code=1)
                                     self.assertIn("tests=1 failures=1 errors=0 skipped=0", digest.stdout)
                                     self.assertIn(record["test_id"], digest.stdout)
-                                    self.assertIn("failing testcases: 1\n", digest.stdout)
+                                    self.assertIn("failing JUnit records: 1\n", digest.stdout)
                                     self.assertIn("unverifiable inputs: 0\n", digest.stdout)
                                     self.assertEqual(source.read_bytes(), raw)
                                     print("OLNM_ARTIFACT_DIGEST_EVIDENCE " + json.dumps({
