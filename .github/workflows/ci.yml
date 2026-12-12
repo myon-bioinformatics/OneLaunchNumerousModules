@@ -59,82 +59,87 @@ jobs:
       - name: Install zsh via CCCC nano_apt
         run: sudo python3 -S .nano-apt/ci/nano_apt.py --list ci/apt-shells.txt --install --strict
       - name: Run shell, calculator, and uv lifecycle tests with native JUnit
+        id: shell-tests
+        background: true
         env:
           OLNM_TEST_UV: '1'
         run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml
       # The independent fleet audit runs on PRs and the existing daily schedule, not a duplicate push lane.
-      - name: Checkout verified NagoyAction for OLNM delegation
-        if: github.event_name != 'push'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: myon-bioinformatics/NagoyAction
-          ref: 1d496d0abbaf77749a4f32af117dd12265bbe74e # merged #173, strict pytest collection admission
-          path: .olnm-live/nagoyaction
-          persist-credentials: false
-          sparse-checkout: |
-            /nagoyaction.py
-            /nagoyalib/
-            /vendor/cacherecycle.py
-          sparse-checkout-cone-mode: false
-      - name: Checkout EoRR #206 historical corpus and canonical observers
-        if: github.event_name != 'push'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: myon-bioinformatics/Err-o-RoadRunner
-          ref: b32d40a05f956dc1896ef0c9bb8879025fe2ed36 # #206, not mutable harvest/main
-          path: .olnm-live/eorr-harvest
-          fetch-depth: 2
-          persist-credentials: false
-          sparse-checkout: |
-            /errlib/
-            /erroroadrunner.py
-            /pyproject.toml
-            /scripts/cli_support.py
-            /vendor/cli_args.py
-            /tests/support.py
-            /tests/test_corpus.py
-            /tests/fixtures/corpus.jsonl
-            /tests/fixtures/junit_corpus/
-            /tests/fixtures/failure_suite/empty_root/
-          sparse-checkout-cone-mode: false
-      - name: Checkout verified gh_identity for read-only fleet discovery
-        if: github.event_name != 'push'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: myon-bioinformatics/gh_identity
-          ref: 26271b1847d7a88fe9a294eedc52e988bfff9b5b
-          path: .olnm-live/ghi
-          persist-credentials: false
-          sparse-checkout: /gh_identity.py
-          sparse-checkout-cone-mode: false
-      - name: Checkout verified xprobe YAML reader
-        if: github.event_name != 'push'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: myon-bioinformatics/xprobe
-          ref: c88b704d9614bba887c36736419cdb108cd9a721
-          path: .olnm-live/xprobe
-          persist-credentials: false
-          sparse-checkout: |
-            /xprobe.py
-            /vendor/
-            /tests/js/
-          sparse-checkout-cone-mode: false
-      - name: Checkout verified parent fleet planner
-        if: github.event_name != 'push'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: myon-bioinformatics/myon-bioinformatics
-          ref: c029f1de4e07453c6983314d9bf3f74e56a13bb3
-          path: .olnm-live/parent
-          persist-credentials: false
-          sparse-checkout: |
-            /tools/
-            /vendor/
-          sparse-checkout-cone-mode: false
+      - parallel:
+          - name: Checkout verified NagoyAction for OLNM delegation
+            if: github.event_name != 'push'
+            uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            with:
+              repository: myon-bioinformatics/NagoyAction
+              ref: 1a0ea07820890a2c0d22f549ca3b4cb39760bde4 # merged #174, native parallel RFP traversal
+              path: .olnm-live/nagoyaction
+              persist-credentials: false
+              sparse-checkout: |
+                /nagoyaction.py
+                /nagoyalib/
+                /vendor/cacherecycle.py
+              sparse-checkout-cone-mode: false
+          - name: Checkout EoRR #206 historical corpus and canonical observers
+            if: github.event_name != 'push'
+            uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            with:
+              repository: myon-bioinformatics/Err-o-RoadRunner
+              ref: b32d40a05f956dc1896ef0c9bb8879025fe2ed36 # #206, not mutable harvest/main
+              path: .olnm-live/eorr-harvest
+              fetch-depth: 2
+              persist-credentials: false
+              sparse-checkout: |
+                /errlib/
+                /erroroadrunner.py
+                /pyproject.toml
+                /scripts/cli_support.py
+                /vendor/cli_args.py
+                /tests/support.py
+                /tests/test_corpus.py
+                /tests/fixtures/corpus.jsonl
+                /tests/fixtures/junit_corpus/
+                /tests/fixtures/failure_suite/empty_root/
+              sparse-checkout-cone-mode: false
+          - name: Checkout verified gh_identity for read-only fleet discovery
+            if: github.event_name != 'push'
+            uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            with:
+              repository: myon-bioinformatics/gh_identity
+              ref: 26271b1847d7a88fe9a294eedc52e988bfff9b5b
+              path: .olnm-live/ghi
+              persist-credentials: false
+              sparse-checkout: /gh_identity.py
+              sparse-checkout-cone-mode: false
+          - name: Checkout verified xprobe YAML reader
+            if: github.event_name != 'push'
+            uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            with:
+              repository: myon-bioinformatics/xprobe
+              ref: c88b704d9614bba887c36736419cdb108cd9a721
+              path: .olnm-live/xprobe
+              persist-credentials: false
+              sparse-checkout: |
+                /xprobe.py
+                /vendor/
+                /tests/js/
+              sparse-checkout-cone-mode: false
+          - name: Checkout verified parent fleet planner
+            if: github.event_name != 'push'
+            uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            with:
+              repository: myon-bioinformatics/myon-bioinformatics
+              ref: c029f1de4e07453c6983314d9bf3f74e56a13bb3
+              path: .olnm-live/parent
+              persist-credentials: false
+              sparse-checkout: |
+                /tools/
+                /vendor/
+              sparse-checkout-cone-mode: false
       - name: Restore xprobe's existing locked reader tools
         if: github.event_name != 'push'
         run: npm ci --prefix .olnm-live/xprobe/tests/js --no-audit --no-fund
+      # The live audit consumes the completed native JUnit report.
+      - wait: shell-tests
       - name: Smoke test pinned ONTO and OLNM workflow delegation
         env:
           OLNM_FLEET_AUDIT: ${{ github.event_name != 'push' && '1' || '0' }}
