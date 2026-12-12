@@ -85,7 +85,7 @@ class SharedJUnitHandoffTests(unittest.TestCase):
     def test_own_heartbeat_files_on_schedule_and_travels_with_the_handoff(self):
         job = fleet.workflow_job(ROOT, "heartbeat")
         self.assertIn("if: github.event.schedule == '37 21 * * *' || github.event_name == 'pull_request'", job)
-        self.assertRegex(job, r"reusable-repo-heartbeat\.yml@[0-9a-f]{40} # parent #\d+")
+        self.assertRegex(job, r"reusable-repo-heartbeat\.yml@main\n")
         self.assertIn("write: ${{ github.event_name == 'schedule' }}", job)
         permissions = job.split("    permissions:\n", 1)[1].split("    uses:", 1)[0].split()
         self.assertEqual(permissions, ["contents:", "read", "actions:", "read", "issues:", "write",
