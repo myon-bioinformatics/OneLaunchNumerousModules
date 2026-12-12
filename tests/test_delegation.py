@@ -463,6 +463,38 @@ class TestBundledYourself(unittest.TestCase):
         self.assertIsNone(result['resident_rss_bytes'])
         self.assertEqual(result['reason'], 'FileNotFoundError')
 
+    def test_combined_usage_is_one_observation_and_preserves_missing(self):
+        from types import SimpleNamespace
+        namespace = olnm._yourself_namespace()
+        usage = mock.Mock(return_value=SimpleNamespace(
+            ru_utime=0.0, ru_stime=0.0, ru_maxrss=123))
+        resource = SimpleNamespace(RUSAGE_SELF=0, RUSAGE_CHILDREN=-1,
+                                   getrusage=usage)
+        with mock.patch.dict(sys.modules, {'resource': resource}), \
+             mock.patch.object(namespace['sys'], 'platform', 'linux'):
+            result = namespace['process_usage'](scope='waited_children')
+            usage.assert_called_once_with(-1)
+            self.assertEqual(result['cpu'], {
+                'measured': True, 'cpu_seconds': 0.0, 'reason': None})
+            self.assertEqual(result['peak_rss'], {
+                'measured': True, 'peak_rss_bytes': 123 * 1024, 'reason': None})
+            usage.reset_mock()
+            usage.return_value.ru_maxrss = -1
+            result = namespace['process_usage'](scope='self')
+            usage.assert_called_once_with(0)
+            self.assertEqual(result['cpu']['cpu_seconds'], 0.0)
+            self.assertIsNone(result['peak_rss']['peak_rss_bytes'])
+            self.assertEqual(result['peak_rss']['reason'], 'invalid_counter')
+            with self.assertRaises(ValueError):
+                namespace['process_usage'](scope='tree')
+        with mock.patch.dict(sys.modules, {'resource': None}), \
+             mock.patch.object(namespace['sys'], 'platform', 'win32'):
+            result = namespace['process_usage']()
+            self.assertIsNone(result['cpu']['cpu_seconds'])
+            self.assertEqual(result['cpu']['reason'], 'unsupported_resource_module')
+            self.assertIsNone(result['peak_rss']['peak_rss_bytes'])
+            self.assertEqual(result['peak_rss']['reason'], 'unsupported_platform')
+
     def test_cli_equals_pinned_upstream_on_minimal_report(self):
         result=self.cli('yourself','--minimal','--format','json')
         self.assertEqual(result.returncode,0,result.stderr)
