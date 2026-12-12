@@ -384,6 +384,29 @@ offline dial で再利用する。sentinel の成功・失敗、4工程の失敗
 再実行、失敗が残った場合の終了コード、圧縮後の再診断・再実行、完全復元、
 破損拒否、成功後の再試行拒否を検証する。
 
+同じテストで [EoRR #206](https://github.com/myon-bioinformatics/Err-o-RoadRunner/issues/206)
+の収集コミット `b32d40a05f956dc1896ef0c9bb8879025fe2ed36` と親コミット
+`f25d320e0ae6ce6ec558e56282678c1eec13ee3a` の差分176件・29リポジトリを参照する。
+原本の SHA-256・artifact/member の一意性・EoRR の golden を検証し、診断には
+OLNM が実際に起動する現行固定版を使う。隔離した uv キャッシュの Git origin と
+commit を照合するため、収集時の古い診断実装を固定しただけの検査にはしない。
+証跡は EoRR の checkout に置いたまま、CCCC の一時復元前後で全件の診断一致を確認する。
+
+この固定母集団の295障害レコードには、型が判明する142件と、ジョブ失敗だけを示す
+`Unknown` 153件（90証跡）が含まれる。`assertion` 134件と `junit` 161件の分類件数を
+独立した期待値として検証し、空配列同士の一致で障害の取りこぼしを見逃さない。
+同じ実行の複数証跡を含むため、295件を独立した障害の発生数とは扱わない。
+[Aoi 実行48775074258](https://github.com/myon-bioinformatics/Aoi/actions/runs/48775074258)
+では、インベントリ不一致の `AssertionError` と詳細が未観測の recovery 証跡を
+別々に OLNM → NagoyAction → EoRR へ渡す。suite の1,946件中1失敗は当時の集計であり、
+保存された失敗 testcase は1件。1,946件の再実行や現在の障害を意味しない。
+
+実証跡の圧縮データの破損・切断・末尾追加・サイズ/SHA不一致を CCCC で拒否し、
+有効な失敗XMLの後に欠落・切断・不正ルート・DTD付きXMLがある場合も EoRR/Ironmate が
+診断レポートを生成せずに拒否することを確認する。PythDRagoras の三値判定では、
+現在の CI 成否、完全な実行範囲、manifest の job 情報の未観測を `null` に保つ。
+追加の依存・ワークフロー・永続的な証跡コピーは作らない。
+
 olnm は JSONL の解析・実行・保存を再実装しない。NagoyAction が実行と履歴を、
 Err-o-RoadRunner が診断を担当する。既存の生の collect receipt の単独診断は
 `olnm erroroadrunner squad --pipeline-receipt run.jsonl` に委譲する。
