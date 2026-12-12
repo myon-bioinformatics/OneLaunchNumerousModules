@@ -417,23 +417,32 @@ offline dial で再利用する。sentinel の成功・失敗、4工程の失敗
 同じテストで [EoRR #206](https://github.com/myon-bioinformatics/Err-o-RoadRunner/issues/206)
 の収集コミット `b32d40a05f956dc1896ef0c9bb8879025fe2ed36` と親コミット
 `f25d320e0ae6ce6ec558e56282678c1eec13ee3a` の差分176件・29リポジトリを参照する。
-原本の SHA-256・artifact/member の一意性・EoRR の golden を検証し、診断には
-OLNM が実際に起動する現行固定版を使う。隔離した uv キャッシュの Git origin と
-commit を照合するため、収集時の古い診断実装を固定しただけの検査にはしない。
-証跡は EoRR の checkout に置いたまま、CCCC の一時復元前後で全件の診断一致を確認する。
+原本の SHA-256・artifact/member の一意性を検証し、診断には OLNM が実際に起動する
+現行固定版を使う。隔離した uv キャッシュの Git origin と commit を照合し、EoRR の
+既存 helper を通じて全176件の原本・CCCC 一時復元後の診断をそれぞれ対応する golden と比較する。
+証跡は EoRR の checkout に置いたまま、再生を完了した ID を NagoyAction で照合する。
+同じ176件でも1件欠落・1件重複する観測は不完全となり、PythDRagoras の条件も偽になる。
 
-この固定母集団の295障害レコードには、型が判明する142件と、ジョブ失敗だけを示す
-`Unknown` 153件（90証跡）が含まれる。`assertion` 134件と `junit` 161件の分類件数を
+この固定母集団の295障害レコードには、型が判明する142件と、squad が
+`Unknown` と扱う153件（90証跡）が含まれる。XML 側の `CIJobError` / `EvidenceMissing`
+ラベルは観測できるため、ジョブ失敗と必要な証跡の欠落を区別して確認する。
+`assertion` 134件と `junit` 161件の分類件数を
 独立した期待値として検証し、空配列同士の一致で障害の取りこぼしを見逃さない。
+EoRR の `report_richness` は `well_handled` 165件・`partial` 11件で復元前後とも一致する。
+この値は診断結果の情報量を表し、根本原因の正しさの判定には用いない。
 同じ実行の複数証跡を含むため、295件を独立した障害の発生数とは扱わない。
 [Aoi 実行48775074258](https://github.com/myon-bioinformatics/Aoi/actions/runs/48775074258)
 では、インベントリ不一致の `AssertionError` と詳細が未観測の recovery 証跡を
 別々に OLNM → NagoyAction → EoRR へ渡す。suite の1,946件中1失敗は当時の集計であり、
 保存された失敗 testcase は1件。1,946件の再実行や現在の障害を意味しない。
+[OLNM 実行48809395891](https://github.com/myon-bioinformatics/OneLaunchNumerousModules/actions/runs/48809395891)
+の `EvidenceMissing` も同じ経路で検証する。これは有効な保存済み XML が記録する当時の
+証跡不足であり、ローカルの入力ファイル欠落とは分けて扱う。
 
 実証跡の圧縮データの破損・切断・末尾追加・サイズ/SHA不一致を CCCC で拒否し、
 有効な失敗XMLの後に欠落・切断・不正ルート・DTD付きXMLがある場合も EoRR/Ironmate が
 診断レポートを生成せずに拒否することを確認する。PythDRagoras の三値判定では、
+固定176件の再生 inventory は完全でも、収集全体の網羅性は不完全と扱う。
 現在の CI 成否、完全な実行範囲、manifest の job 情報の未観測を `null` に保つ。
 追加の依存・ワークフロー・永続的な証跡コピーは作らない。
 
