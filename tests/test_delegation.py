@@ -445,6 +445,24 @@ class TestBundledYourself(unittest.TestCase):
         with self.assertRaises(ValueError):
             namespace['process_facts'](0)
 
+    def test_refreshed_observers_preserve_incomplete_and_unmeasured(self):
+        namespace = olnm._yourself_namespace()
+        root = self.work / 'inventory'
+        root.mkdir()
+        (root / 'a').write_bytes(b'a')
+        (root / 'b').write_bytes(b'bb')
+        inventory = namespace['directory_inventory'](root, max_entries=1)
+        self.assertFalse(inventory['complete'])
+        self.assertEqual(inventory['limits'], ['max_entries'])
+        self.assertEqual(inventory['visited'], 1)
+        with self.assertRaises(ValueError):
+            namespace['process_peak_rss'](scope='tree')
+        with mock.patch.object(namespace['sys'], 'platform', 'linux'):
+            result = namespace['process_resident_rss'](proc_root=root)
+        self.assertFalse(result['measured'])
+        self.assertIsNone(result['resident_rss_bytes'])
+        self.assertEqual(result['reason'], 'FileNotFoundError')
+
     def test_cli_equals_pinned_upstream_on_minimal_report(self):
         result=self.cli('yourself','--minimal','--format','json')
         self.assertEqual(result.returncode,0,result.stderr)
