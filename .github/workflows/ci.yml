@@ -140,7 +140,7 @@ jobs:
           OLNM_FLEET_AUDIT: ${{ github.event_name != 'push' && '1' || '0' }}
           GH_TOKEN: ${{ github.token }}
           NODE_PATH: ${{ github.workspace }}/.olnm-live/xprobe/tests/js/node_modules
-        run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests/onto_live.py --junitxml=reports/onto-live.xml
+        run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests/onto_live.py --junitxml=reports/onto-live.xml -o junit_logging=out-err
 
       - name: Preserve raw JUnit (including failed tests)
         if: ${{ !cancelled() }}
