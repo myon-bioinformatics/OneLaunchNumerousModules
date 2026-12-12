@@ -164,8 +164,20 @@ jobs:
     with:
       enforce-rfp: true
 
+  # 🫀 This repository's own heartbeat (#502): the daily schedule files or updates issues; pull requests only plan.
+  heartbeat:
+    if: github.event.schedule == '37 21 * * *' || github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      pull-requests: read
+    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-repo-heartbeat.yml@65d152d65b473a56ae735d0cfe689a3205bfb0fc # parent #634
+    with:
+      write: ${{ github.event_name == 'schedule' }}
+
   failure-identity:
-    needs: [test, actionlint, python-result-parity]
+    needs: [test, actionlint, python-result-parity, heartbeat]
     if: ${{ !cancelled() && (github.event.schedule != '37 0-20,22-23 * * *' || contains(needs.*.result, 'failure')) }}
     permissions:
       contents: read
@@ -176,6 +188,7 @@ jobs:
       commit-sha: ${{ github.sha }}
       expected-reports: '["junit-py3.x/junit.xml","junit-py3.x/onto-live.xml"]'
       artifact-pattern: "junit-py*"
+      transport-artifacts: ${{ needs.heartbeat.result != 'skipped' && '["repo-heartbeat/repo-heartbeat.json"]' || '[]' }}
       output-artifact: failure-identity
 
   # Scheduled follow-main uses the existing reusable workflow.

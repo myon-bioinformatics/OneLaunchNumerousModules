@@ -74,13 +74,25 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertIn("if-no-files-found: error", upload)
         self.assertIn("retention-days: 14", upload)
         collector = fleet.workflow_job(ROOT, "failure-identity")
-        for expected in ("needs: [test, actionlint, python-result-parity]",
+        for expected in ("needs: [test, actionlint, python-result-parity, heartbeat]",
                          "if: ${{ !cancelled() && (github.event.schedule != '37 0-20,22-23 * * *' || contains(needs.*.result, 'failure')) }}",
                          "producer-failed: ${{ contains(needs.*.result, 'failure') }}",
                          "commit-sha: ${{ github.sha }}", "junit-py3.x/junit.xml",
                          "reusable-junit-identity.yml@main", "contents: read", "actions: read"):
             self.assertIn(expected, collector)
         self.assertNotIn(": write", collector)
+
+    def test_own_heartbeat_files_on_schedule_and_travels_with_the_handoff(self):
+        job = fleet.workflow_job(ROOT, "heartbeat")
+        self.assertIn("if: github.event.schedule == '37 21 * * *' || github.event_name == 'pull_request'", job)
+        self.assertRegex(job, r"reusable-repo-heartbeat\.yml@[0-9a-f]{40} # parent #\d+")
+        self.assertIn("write: ${{ github.event_name == 'schedule' }}", job)
+        permissions = job.split("    permissions:\n", 1)[1].split("    uses:", 1)[0].split()
+        self.assertEqual(permissions, ["contents:", "read", "actions:", "read", "issues:", "write",
+                                       "pull-requests:", "read"])
+        collector = fleet.workflow_job(ROOT, "failure-identity")
+        self.assertIn("transport-artifacts: ${{ needs.heartbeat.result != 'skipped' && "
+                      "'[\"repo-heartbeat/repo-heartbeat.json\"]' || '[]' }}", collector)
 
     def test_live_smoke_uses_real_test_report_and_shared_rfp(self):
         job = fleet.workflow_job(ROOT, "test")
