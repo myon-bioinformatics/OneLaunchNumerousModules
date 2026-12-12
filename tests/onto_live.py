@@ -169,6 +169,58 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self.assertEqual(direct.json(), delegated.json())
         self.assertEqual(delegated.json()["rows"][0]["repository"], "ONTO")
 
+        # Use an isolated inventory, not the provider checkout's live fleet.
+        # The canonical serializer owns JSONL placement identities.
+        from unittest.mock import patch
+        fixture = self.root / "parent fixture"
+        initialized = cli_args.run_command(cli_args.Command(("git", "init", "-q", str(fixture))),
+                                           env=self.env, timeout=15)
+        self.assertEqual(initialized.returncode, 0, initialized.stderr)
+        owner = "myon-bioinformatics/"
+        missing = "missing-fixture"
+        source = {"repository": owner + "source-fixture", "source": "source.py",
+                  "destination": "vendor/source.py"}
+        with patch.object(sys, "path", [str(parent / "tools"), *sys.path]), patch.dict(sys.modules):
+            consumers = cli_args.load_vendored("olnm_live_parent_consumers", parent / "tools/vendor_consumers.py")
+            registry = consumers.dumps_jsonl({"schema": "vendor-consumers/1", "consumers": [
+                {"repository": owner + missing, "lock": "vendor.lock.json", "entries": [source]},
+            ]})
+        (fixture / "vendor-consumers.jsonl").write_text(registry, encoding="utf-8")
+        (fixture / "child-heads.json").write_text(json.dumps({"schema": "child-heads/1", "ref": "main",
+            "heads": {owner + missing: {"sha": "a" * 40, "repository_id": 1}}}), encoding="utf-8")
+        (fixture / "vendor-catalog.json").write_text(json.dumps({"schema": "vendor-catalog/1", "tools": [
+            {"repository": source["repository"], "source": source["source"],
+             "commit": "a" * 40, "reason": "synthetic fixture"},
+        ]}), encoding="utf-8")
+        common = ("test", "--root", fixture, "--checkouts", self.root / "absent checkouts",
+                  "--format", "json", "--check")
+        for listing in ((), ("--list",)):
+            with self.subTest(list_only=bool(listing)):
+                args = (*common, "--repos", missing, *listing)
+                direct = self.invoke(parent / "tools/vendor_fleet_plan.py", *args)
+                delegated = self.invoke(ROOT / "olnm.py", "fleet", *args)
+                self.assertEqual((direct.returncode, delegated.returncode), (1, 1), delegated.stderr)
+                observed = delegated.json()
+                compared = [[{key: value for key, value in row.items() if key != "checked_at"}
+                             for row in result.json()["rows"]] for result in (direct, delegated)]
+                self.assertEqual(*compared)
+                self.assertEqual(len(observed["rows"]), 1)
+                row = observed["rows"][0]
+                self.assertEqual((row["repository"], row["status"], row["argv"]), (missing, "unavailable", []))
+                self.assertIsNone(row["revision"])
+                self.assertNotIn("summary", row)
+                self.assertEqual(observed["counts"]["unavailable"], 1)
+                self.assertEqual(observed["counts"]["success"], 0)
+
+                args = (*common, "--repos", "unknown-fixture", *listing)
+                direct = self.invoke(parent / "tools/vendor_fleet_plan.py", *args)
+                rejected = self.invoke(ROOT / "olnm.py", "fleet", *args)
+                self.assertEqual((direct.returncode, rejected.returncode), (2, 2), rejected.stderr)
+                self.assertEqual((direct.stdout, direct.stderr), (rejected.stdout, rejected.stderr))
+                self.assertEqual(rejected.stdout, "")
+                self.assertIn("unknown-fixture", rejected.stderr)
+        self.assertFalse((self.root / "absent checkouts").exists())
+
     def _inspect_public_workflow(self, row):
         """Inspect a single immutable repository snapshot in an isolated directory."""
         owner = "myon-bioinformatics"
