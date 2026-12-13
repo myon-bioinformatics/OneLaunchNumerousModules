@@ -54,6 +54,13 @@ class TestLiveOnto(unittest.TestCase):
                     self.assertEqual((cover["cover"], cover["method"], cover["complete"]),
                                      (["A", "B"], "exact", True))
                     self.assertEqual(cover["uncovered"], [])
+                    incomplete = call("pythdragoras", "set-cover", stdin=json.dumps({
+                        "universe": ["identity", "missing"],
+                        "candidate_sets": {f"s{i:02}": ["identity", "outside"] for i in range(18)},
+                    })).json()
+                    self.assertEqual((incomplete["cover"], incomplete["uncovered"],
+                                      incomplete["method"], incomplete["complete"]),
+                                     (["s00"], ["missing"], "exact", False))
                     facts = {"covered": sorted({x for name in cover["cover"] for x in sets[name]})}
                     conditions = {"coverage": {"col": "covered", "op": "covers_nonempty", "value": universe},
                                   "empty": {"col": "covered", "op": "covers_nonempty", "value": []},
