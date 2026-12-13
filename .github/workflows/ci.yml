@@ -106,7 +106,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/gh_identity
-          ref: 26271b1847d7a88fe9a294eedc52e988bfff9b5b
+          ref: d71ed2a1563a0af814b9b7d72b1b69d01eb63671 # merged #193, verified inline Contents bytes
           path: .olnm-live/ghi
           persist-credentials: false
           sparse-checkout: /gh_identity.py
