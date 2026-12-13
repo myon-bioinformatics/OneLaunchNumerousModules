@@ -317,6 +317,7 @@ olnmを介さず常用コマンドとして登録したい場合は、各リポ�
 ```sh
 olnm makimono portable-execution < request.json
 olnm makimono jsonl-log-archive --help
+olnm makimono source request.json
 olnm pythdragoras conditions < conditions.json
 olnm pythdragoras set-cover < coverage.json
 olnm cacherecycle cache --directory .cache/bytes put result.bin
@@ -329,7 +330,9 @@ olnm fleet impact ONTO:onto.py --checkouts ..
 olnm fleet test --checkouts .. --repos ONTO,TopOntoLogy --list
 ```
 
-MAKIMONO の明示ルートは `portable-execution`、`jsonl-log-archive`、`budget-compression`、`chat-ui`、`frontends`、`trace-probe`、`stub-front`、`docker-logs`。
+MAKIMONO の明示ルートは `portable-execution`、`jsonl-log-archive`、`budget-compression`、`chat-ui`、`frontends`、`trace-probe`、`stub-front`、`docker-logs`、`source`。
+`source` は既存の `{provider, operation, arguments}` JSON を読み取る。SNS は `media/read`。
+保存済みHTML・波形・可逆圧縮を選択する場合は、レビュー済みの BlueProbe / SSIS / TalkCompress のチェックアウトを `PYTHONPATH` に設定する。自動取得・ASR・OCRは行わない。
 既定は portable-execution。既存の console script に委譲し、MCP extras を自動追加
 しない（個別コマンドに必要な実行環境は供給元の仕様）。CCCC の asset 操作では
 明示的に `--store` を指定する。キャッシュ復元には独立した期待 SHA-256 と容量が必要。
