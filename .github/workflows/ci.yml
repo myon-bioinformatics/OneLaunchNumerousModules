@@ -172,6 +172,7 @@ jobs:
               sparse-checkout: |
                 /talkcompress.py
                 /talklib/
+                /RulePeerCodec/snapshot_delta.py
                 /shared/
                 /vendor/
               sparse-checkout-cone-mode: false
