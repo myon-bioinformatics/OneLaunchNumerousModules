@@ -507,6 +507,51 @@ class TestBundledYourself(unittest.TestCase):
             self.assertIsNone(result['peak_rss']['peak_rss_bytes'])
             self.assertEqual(result['peak_rss']['reason'], 'unsupported_platform')
 
+    def test_bundled_process_snapshot_keeps_partial_and_bounded_observations(self):
+        namespace = olnm._yourself_namespace()
+        root = self.work / 'proc'
+        root.mkdir()
+        for pid, ppid, pages in ((42, 1, 0), (7, 42, 3)):
+            directory = root / str(pid)
+            directory.mkdir()
+            fields = ['S', str(ppid)] + ['0'] * 19 + [str(pages)]
+            (directory / 'stat').write_bytes(
+                (f'{pid} (private name) with )) ' + ' '.join(fields)).encode())
+        (root / '9').mkdir()  # process disappeared or stat unavailable
+        (root / '10').mkdir()
+        (root / '10' / 'stat').write_bytes(b'not a stat row')
+        with mock.patch.object(namespace['sys'], 'platform', 'linux'), \
+             mock.patch.object(namespace['os'], 'sysconf', return_value=4096, create=True), \
+             mock.patch.object(Path, 'open', autospec=True, side_effect=Path.open) as read:
+            result = namespace['process_rss_snapshot'](proc_root=root)
+            self.assertCountEqual(
+                [call.args[0] for call in read.call_args_list],
+                [root / str(pid) / 'stat' for pid in (42, 7, 9, 10)])
+            self.assertEqual(result['rows'], [
+                {'pid': 7, 'ppid': 42, 'resident_rss_bytes': 12288},
+                {'pid': 42, 'ppid': 1, 'resident_rss_bytes': 0},
+            ])
+            self.assertFalse(result['complete'])
+            self.assertEqual(result['reason'], 'partial')
+            self.assertEqual(result['errors'], {'FileNotFoundError': 1, 'invalid_stat': 1})
+            self.assertEqual(result['visited'], 4)
+            self.assertNotIn('private name', json.dumps(result))
+            read.reset_mock()
+            bounded = namespace['process_rss_snapshot'](proc_root=root, max_entries=1)
+            self.assertEqual(bounded['visited'], 1)
+            self.assertEqual(bounded['reason'], 'max_entries')
+            self.assertFalse(bounded['complete'])
+            read.assert_called_once()
+            with self.assertRaises(ValueError):
+                namespace['process_rss_snapshot'](proc_root=root, max_entries=0)
+        with mock.patch.object(namespace['sys'], 'platform', 'win32'), \
+             mock.patch.object(namespace['os'], 'scandir',
+                               side_effect=AssertionError('unexpected scan')):
+            unsupported = namespace['process_rss_snapshot'](proc_root=root)
+        self.assertFalse(unsupported['complete'])
+        self.assertEqual(unsupported['reason'], 'unsupported_platform')
+        self.assertEqual(unsupported['rows'], [])
+
     def test_cli_equals_pinned_upstream_on_minimal_report(self):
         result=self.cli('yourself','--minimal','--format','json')
         self.assertEqual(result.returncode,0,result.stderr)
