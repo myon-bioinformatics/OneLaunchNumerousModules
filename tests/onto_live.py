@@ -46,21 +46,38 @@ class TestLiveOnto(unittest.TestCase):
                             for outcome in ("success", "error", "unknown"))
             trace_request = json.dumps({"schema": "lab-execution/1", "operation": "trace_summary",
                                         "input": {"jsonl": trace}})
+            cold_cover = cold_incomplete = None
+            completed_modes = []
             for mode in (3, 0):
                 with self.subTest(dial=mode):
                     dial.write_text(str(mode) + "\n", encoding="utf-8")
-                    # Reuse the two existing calls: reverse declaration order in the warm lane.
-                    candidates = sets if mode == 3 else dict(reversed(list(sets.items())))
-                    request = json.dumps({"universe": universe, "candidate_sets": candidates})
+                    # Hold declaration order constant across the cold/warm transition.
+                    # Vary only order within the warmed offline lane.
+                    request = json.dumps({"universe": universe, "candidate_sets": sets})
                     cover = call("pythdragoras", "set-cover", stdin=request).json()
+                    if mode == 3:
+                        cold_cover = cover
+                    else:
+                        self.assertIsNotNone(cold_cover, "cold cover baseline was not observed")
+                        self.assertEqual(cover, cold_cover)
+                        reversed_request = json.dumps({"universe": universe,
+                            "candidate_sets": dict(reversed(list(sets.items())))})
+                        self.assertEqual(call("pythdragoras", "set-cover", stdin=reversed_request).json(), cover)
                     self.assertEqual((cover["cover"], cover["method"], cover["complete"]),
                                      (["A", "B"], "exact", True))
                     self.assertEqual(cover["uncovered"], [])
+                    incomplete_sets = {f"s{i:02}": ["identity", "outside"] for i in range(18)}
                     incomplete = call("pythdragoras", "set-cover", stdin=json.dumps({
-                        "universe": ["identity", "missing"],
-                        "candidate_sets": {f"s{i:02}": ["identity", "outside"]
-                                           for i in (range(18) if mode == 3 else reversed(range(18)))},
+                        "universe": ["identity", "missing"], "candidate_sets": incomplete_sets,
                     })).json()
+                    if mode == 3:
+                        cold_incomplete = incomplete
+                    else:
+                        self.assertIsNotNone(cold_incomplete, "cold incomplete baseline was not observed")
+                        self.assertEqual(incomplete, cold_incomplete)
+                        reversed_request = json.dumps({"universe": ["identity", "missing"],
+                            "candidate_sets": dict(reversed(list(incomplete_sets.items())))})
+                        self.assertEqual(call("pythdragoras", "set-cover", stdin=reversed_request).json(), incomplete)
                     self.assertEqual((incomplete["cover"], incomplete["uncovered"],
                                       incomplete["method"], incomplete["complete"]),
                                      (["s00"], ["missing"], "exact", False))
@@ -107,10 +124,15 @@ class TestLiveOnto(unittest.TestCase):
                     call(*prefix, "get", digest, "--sha256", "0" * 64,
                          "--size", str(len(raw)), "--out", rejected, code=1)
                     self.assertFalse(rejected.exists())
+                    completed_modes.append(mode)
+            # A failed subTest does not abort the loop; never emit a success
+            # receipt for a missing or failed lane.
+            self.assertEqual(completed_modes, [3, 0])
             print("OLNM_PROVIDER_EVIDENCE " + json.dumps({
                 "providers": ["PythDRagoras", "MAKIMONO", "CaChereCyCle"],
                 "cold_online": True, "warm_offline": True, "cover_candidates": 3,
                 "cover_selected": 2, "actual_ci_verdict": None,
+                "cover_order_and_cache_controls": 3,
                 "verified_cache_roundtrip": True, "cache_wrong_digest_rejected": True,
             }, sort_keys=True), flush=True)
 
