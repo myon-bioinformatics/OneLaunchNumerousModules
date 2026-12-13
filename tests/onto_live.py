@@ -42,7 +42,6 @@ class TestLiveOnto(unittest.TestCase):
             universe = ["identity", "output", "corruption", "timeout"]
             sets = {"A": ["identity", "output"], "B": ["corruption", "timeout"],
                     "redundant": ["identity"]}
-            request = json.dumps({"universe": universe, "candidate_sets": sets})
             trace = "".join(json.dumps({"event": "tools/call", "outcome": outcome}) + "\n"
                             for outcome in ("success", "error", "unknown"))
             trace_request = json.dumps({"schema": "lab-execution/1", "operation": "trace_summary",
@@ -50,24 +49,37 @@ class TestLiveOnto(unittest.TestCase):
             for mode in (3, 0):
                 with self.subTest(dial=mode):
                     dial.write_text(str(mode) + "\n", encoding="utf-8")
+                    # Reuse the two existing calls: reverse declaration order in the warm lane.
+                    candidates = sets if mode == 3 else dict(reversed(list(sets.items())))
+                    request = json.dumps({"universe": universe, "candidate_sets": candidates})
                     cover = call("pythdragoras", "set-cover", stdin=request).json()
                     self.assertEqual((cover["cover"], cover["method"], cover["complete"]),
                                      (["A", "B"], "exact", True))
                     self.assertEqual(cover["uncovered"], [])
                     incomplete = call("pythdragoras", "set-cover", stdin=json.dumps({
                         "universe": ["identity", "missing"],
-                        "candidate_sets": {f"s{i:02}": ["identity", "outside"] for i in range(18)},
+                        "candidate_sets": {f"s{i:02}": ["identity", "outside"]
+                                           for i in (range(18) if mode == 3 else reversed(range(18)))},
                     })).json()
                     self.assertEqual((incomplete["cover"], incomplete["uncovered"],
                                       incomplete["method"], incomplete["complete"]),
                                      (["s00"], ["missing"], "exact", False))
-                    facts = {"covered": sorted({x for name in cover["cover"] for x in sets[name]})}
+                    facts = {"covered": sorted({x for name in cover["cover"] for x in sets[name]}),
+                             "selected": cover["cover"], "uncovered": incomplete["uncovered"]}
                     conditions = {"coverage": {"col": "covered", "op": "covers_nonempty", "value": universe},
                                   "empty": {"col": "covered", "op": "covers_nonempty", "value": []},
-                                  "unobserved": {"col": "actual_ci", "op": "==", "value": True}}
+                                  "unobserved": {"col": "actual_ci", "op": "==", "value": True},
+                                  "reordered_set": {"col": "selected", "op": "set_equals", "value": ["B", "A"]},
+                                  "reordered_sequence": {"col": "selected", "op": "sequence_equals", "value": ["B", "A"]},
+                                  "repeated_sequence": {"col": "selected", "op": "sequence_equals", "value": ["A", "B", "A"]},
+                                  "missing_sequence": {"col": "unobserved_selection", "op": "sequence_equals", "value": []},
+                                  "uncovered_empty": {"col": "uncovered", "op": "sequence_equals", "value": []}}
                     verdicts = call("pythdragoras", "conditions",
                                     stdin=json.dumps({"facts": facts, "conditions": conditions})).json()
-                    self.assertEqual(verdicts, {"coverage": True, "empty": False, "unobserved": None})
+                    self.assertEqual(verdicts, {"coverage": True, "empty": False, "unobserved": None,
+                                                "reordered_set": True, "reordered_sequence": False,
+                                                "repeated_sequence": False, "missing_sequence": None,
+                                                "uncovered_empty": False})
                     observed = call("makimono", "portable-execution", stdin=trace_request).json()
                     self.assertEqual(observed["metrics"]["tool_calls"], 3)
                     self.assertEqual(observed["metrics"]["error"], 1)
