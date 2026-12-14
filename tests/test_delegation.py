@@ -457,6 +457,42 @@ class TestBundledYourself(unittest.TestCase):
         with self.assertRaises(ValueError):
             namespace['process_facts'](0)
 
+    def test_sysinfo_reuses_observation_once_and_keeps_missing_distinct(self):
+        import socket
+        diagnose = mock.Mock(return_value={
+            'os': {'system': 'Linux', 'release': '6.8'},
+            'os_release': {'ID': 'ubuntu', 'VERSION_ID': '24.04'}})
+        resource = mock.Mock(return_value={
+            'usable_cpus': 2, 'cpus': 8, 'memory_total_bytes': 2**30,
+            'uptime_seconds': 0})
+        with mock.patch.object(olnm, '_yourself_namespace', return_value={
+                'diagnose': diagnose, 'resource_facts': resource}) as observer, \
+             mock.patch.object(olnm.subprocess, 'run', side_effect=AssertionError('unexpected subprocess')), \
+             mock.patch.object(socket, 'socket', side_effect=AssertionError('unexpected socket')):
+            self.assertEqual(olnm._sysinfo(), '🖥️ ubuntu 24.04 | 6.8 | 2 usable cpu | 1.0 GiB total | 0s uptime')
+            observer.assert_called_once_with()
+            diagnose.assert_called_once_with(commands=())
+            resource.assert_called_once_with()
+            diagnose.return_value = {'os': {'system': 'Windows', 'release': '11'}, 'os_release': None}
+            resource.return_value = dict.fromkeys(resource.return_value)
+            self.assertEqual(olnm._sysinfo(), '🖥️ Windows | 11 | ? cpu | ? mem | ? uptime')
+            resource.return_value['cpus'] = 4
+            self.assertIn('4 total cpu', olnm._sysinfo())
+
+    def test_sysinfo_single_file_shell_and_cli(self):
+        for args in [('sysinfo',), ('run', 'sysinfo')]:
+            result = self.cli(*args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(result.stdout.startswith('🖥️ '), result.stdout)
+            self.assertEqual(len(result.stdout.strip().split(' | ')), 5)
+        for shell in ['bash'] + (['zsh'] if shutil.which('zsh') else []):
+            result = subprocess.run(
+                [shell, '-c', 'eval "$(python3 "$OLNM_PY" init ' + shell + ')"; sysinfo'],
+                cwd=self.work, env=utf8_child_env(self.env), text=True,
+                capture_output=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(result.stdout.startswith('🖥️ '), result.stdout)
+
     def test_refreshed_observers_preserve_incomplete_and_unmeasured(self):
         namespace = olnm._yourself_namespace()
         root = self.work / 'inventory'

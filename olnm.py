@@ -464,7 +464,7 @@ retry() { local n=$1 i=0; shift; until "$@"; do i=$((i+1)); [ "$i" -ge "$n" ] &&
 # 🔔 notify: beep + message when a command ends (notify make)
 notify() { "$@"; local r=$?; printf '\a%s %s\n' "$([ $r = 0 ] && echo ✅ || echo ❌)" "$*"; return $r; }
 # 🧾 sysinfo: os, kernel, cpu, mem, uptime one-shot
-sysinfo() { . /etc/os-release 2>/dev/null; echo "🖥️ ${PRETTY_NAME:-?} | $(uname -r) | $(nproc) cpu | $(free -h | awk '/Mem/{print $2}') | $(uptime -p 2>/dev/null)"; }
+sysinfo() { python3 "$OLNM_PY" sysinfo; }
 # 🧰 ver: version + path of the usual toolchain, or of the named tools (ver node bun)
 ver() { [ "$#" -gt 0 ] || set -- python3 uv node npm bun git gh; local t p; for t in "$@"; do if p="$(command -v "$t")"; then printf '%-8s %s  %s\n' "$t" "$("$t" --version 2>&1 | head -1)" "$p"; else printf '%-8s ❌ not on PATH\n' "$t"; fi; done; }
 # 🧹 cleanup: clear apt/npm/uv/pip caches
@@ -937,6 +937,26 @@ def _yourself_namespace() -> dict:
     return namespace
 
 
+def _sysinfo() -> str:
+    """Display the bundled provider's OS and resource facts, once each."""
+    observer = _yourself_namespace()
+    facts = observer["diagnose"](commands=())
+    resources = observer["resource_facts"]()
+    os_facts = facts["os"]
+    distro = facts.get("os_release") or {}
+    system = " ".join(str(distro[k]) for k in ("ID", "VERSION_ID") if distro.get(k))
+    system = system or os_facts.get("system") or "?"
+    usable = resources["usable_cpus"]
+    total = resources["cpus"]
+    cpu = f"{usable} usable cpu" if usable is not None else (
+        f"{total} total cpu" if total is not None else "? cpu")
+    memory = resources["memory_total_bytes"]
+    memory = f"{memory / 2**30:.1f} GiB total" if memory is not None else "? mem"
+    uptime = resources["uptime_seconds"]
+    uptime = f"{uptime}s uptime" if uptime is not None else "? uptime"
+    return f"🖥️ {system} | {os_facts.get('release') or '?'} | {cpu} | {memory} | {uptime}"
+
+
 def yourself(*args: str) -> int:
     """Run the bundled yourself main(argv); standard library only, no registration or download."""
     try:
@@ -1323,6 +1343,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("like", help="🤔 closest names"); s.add_argument("word",help="🔤 name to match"); s.add_argument("--hint", action="store_true",help="💡 print a did-you-mean line; exit 127 when nothing is close")
     s = sp.add_parser("show", help="👁️ print one one-liner's definition"); s.add_argument("name",help="🏷️ one-liner name")
     sp.add_parser("sections", help="🗂️ sections"); sp.add_parser("net", help="🌍 internet-needing names"); sp.add_parser("doctor", help="🩺 tools")
+    sp.add_parser("sysinfo", help="compact OS and resource facts from bundled yourself")
     s = sp.add_parser("complete", help="Tab candidates (shell command and words, ending with current word)"); s.add_argument("words", nargs=argparse.REMAINDER,help="⌨️ shell words, ending with the current (possibly empty) word")
     s = sp.add_parser("calc", help="🧮 arithmetic: words (6 mul 7) or symbols; no arguments prompts for an expression without shell quoting")
     s.add_argument("--engine", choices=["python", "node"], default="python",help="⚙️ evaluate with Python or Node (default: %(default)s)"); s.add_argument("expression", nargs=argparse.REMAINDER,help="🧮 words or symbols, e.g. 6 mul 7 (none: prompt)")
@@ -1393,6 +1414,7 @@ def main(argv: list[str] | None = None) -> int:
         case "sections": sections()
         case "net": net()
         case "doctor": doctor()
+        case "sysinfo": print(_sysinfo())
         case "complete": complete(*_after_dashdash(a.words))
         case "tools": tools(a.name)
         case "mise": return mise(*_after_dashdash(a.args))
