@@ -466,7 +466,7 @@ notify() { "$@"; local r=$?; printf '\a%s %s\n' "$([ $r = 0 ] && echo ✅ || ech
 # 🧾 sysinfo: os, kernel, cpu, mem, uptime one-shot
 sysinfo() { python3 "$OLNM_PY" sysinfo; }
 # 🧰 ver: version + path of the usual toolchain, or of the named tools (ver node bun)
-ver() { [ "$#" -gt 0 ] || set -- python3 uv node npm bun git gh; local t p; for t in "$@"; do if p="$(command -v "$t")"; then printf '%-8s %s  %s\n' "$t" "$("$t" --version 2>&1 | head -1)" "$p"; else printf '%-8s ❌ not on PATH\n' "$t"; fi; done; }
+ver() { local t p show_path=1; if [ "${1-}" = --versions-only ]; then show_path=0; shift; fi; [ "$#" -gt 0 ] || set -- python3 uv node npm bun git gh; for t in "$@"; do if p="$(command -v "$t")"; then if [ "$show_path" = 1 ]; then printf '%-8s %s  %s\n' "$t" "$("$t" --version 2>&1 | head -1)" "$p"; else printf '%-8s %s\n' "$t" "$("$t" --version 2>/dev/null | head -1)"; fi; else printf '%-8s ❌ not on PATH\n' "$t"; fi; done; }
 # 🧹 cleanup: clear apt/npm/uv/pip caches
 cleanup() { sudo apt clean; npm cache clean --force 2>/dev/null; uv cache clean 2>/dev/null; pip cache purge 2>/dev/null; echo "🧹 done"; }
 # 📋 alias1: print a help line + function to paste into olnm.py (alias1 ll "ls -la")
@@ -518,7 +518,7 @@ proxyoff() { unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_P
 # 🏛️ cabundle: point python/node/curl/git/uv at a corporate CA bundle (cabundle /path/ca.pem)
 cabundle() { [ -f "$1" ] || { echo "file?"; return 1; }; export SSL_CERT_FILE="$1" REQUESTS_CA_BUNDLE="$1" CURL_CA_BUNDLE="$1" NODE_EXTRA_CA_CERTS="$1" GIT_SSL_CAINFO="$1" UV_SYSTEM_CERTS=1; unset UV_NATIVE_TLS; echo "🏛️ $1"; }
 # 🧾 envreport: snapshot of toolchain + lock hashes → env-report.txt (evidence for reviews)
-envreport() { { echo "# $(date -Iseconds) $(hostname)"; sysinfo; ver; for f in uv.lock package-lock.json bun.lock requirements.txt; do [ -f "$f" ] && sha256sum "$f"; done; } | tee env-report.txt; }
+envreport() { { echo "# $(date -Iseconds)"; sysinfo; ver --versions-only; for f in uv.lock package-lock.json bun.lock requirements.txt; do [ -f "$f" ] && sha256sum "$f"; done; } | tee env-report.txt; }
 # 🧾 licenses: list licenses of installed python packages (stdlib metadata only)
 licenses() { python3 -c 'import importlib.metadata as m; [print("{:<30} {:<12} {}".format(d.metadata.get("Name", "?"), d.version, (d.metadata.get("License-Expression") or d.metadata.get("License") or "?")[:40])) for d in sorted(m.distributions(), key=lambda d: (d.metadata.get("Name") or "").lower())]'; }
 # 📋 pyfreeze: pip freeze of current interpreter (uv env if present)
