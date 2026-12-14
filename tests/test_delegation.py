@@ -516,6 +516,40 @@ class TestBundledYourself(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(result.stdout.startswith('🖥️ '), result.stdout)
 
+    def test_envreport_omits_host_and_executable_paths(self):
+        bin_dir = self.work / 'private bin'
+        bin_dir.mkdir()
+        for tool in ('uv', 'node', 'npm', 'bun', 'git', 'gh'):
+            executable = bin_dir / tool
+            executable.write_text('#!/bin/sh\nprintf "test-version\\n"\n')
+            executable.chmod(0o755)
+        hostname = bin_dir / 'hostname'
+        hostname.write_text('#!/bin/sh\ntouch hostname-called\nprintf "private-host\\n"\n')
+        hostname.chmod(0o755)
+        lock = self.work / 'uv.lock'
+        lock.write_text('fixture\n')
+        env = utf8_child_env(dict(self.env, PATH=str(bin_dir) + os.pathsep + os.environ.get('PATH', '')))
+        for shell in ['bash'] + (['zsh'] if shutil.which('zsh') else []):
+            with self.subTest(shell=shell):
+                init = 'eval "$(python3 "$OLNM_PY" init ' + shell + ')"'
+                result = subprocess.run([shell, '-c', init + '; envreport'],
+                                        cwd=self.work, env=env, text=True,
+                                        capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                report = (self.work / 'env-report.txt').read_text()
+                self.assertEqual(report, result.stdout)
+                self.assertIn('🖥️ ', report)
+                self.assertIn('test-version', report)
+                self.assertIn(hashlib.sha256(lock.read_bytes()).hexdigest(), report)
+                self.assertNotIn('private-host', report)
+                self.assertNotIn(str(bin_dir), report)
+                self.assertFalse((self.work / 'hostname-called').exists())
+                direct = subprocess.run([shell, '-c', init + '; ver node'],
+                                        cwd=self.work, env=env, text=True,
+                                        capture_output=True, timeout=20)
+                self.assertEqual(direct.returncode, 0, direct.stderr)
+                self.assertIn(str(bin_dir / 'node'), direct.stdout)
+
     def test_refreshed_observers_preserve_incomplete_and_unmeasured(self):
         namespace = olnm._yourself_namespace()
         root = self.work / 'inventory'
