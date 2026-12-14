@@ -479,6 +479,29 @@ class TestBundledYourself(unittest.TestCase):
             resource.return_value['cpus'] = 4
             self.assertIn('4 total cpu', olnm._sysinfo())
 
+    def test_sysinfo_uses_bundled_uptime_validation(self):
+        namespace = olnm._yourself_namespace()
+        proc = self.work / 'proc'
+        proc.mkdir()
+        (proc / 'meminfo').write_text('MemTotal: 1048576 kB\n')
+        observe = mock.Mock(side_effect=lambda: namespace['resource_facts'](
+            proc_root=proc, cgroup_root=self.work / 'cg'))
+        diagnose = mock.Mock(return_value={
+            'os': {'system': 'Linux', 'release': '6.8'}, 'os_release': None})
+        with mock.patch.object(olnm, '_yourself_namespace', return_value={
+                'diagnose': diagnose, 'resource_facts': observe}):
+            for token, expected in [('0.0', '0s'), ('90061.5', '90061s'),
+                                    ('-0.1', '?'), ('-1', '?'), ('nan', '?'),
+                                    ('inf', '?'), ('1e9999', '?'), ('bad', '?')]:
+                with self.subTest(token=token):
+                    (proc / 'uptime').write_text(token + ' 100.0\n')
+                    observe.reset_mock()
+                    diagnose.reset_mock()
+                    self.assertTrue(olnm._sysinfo().endswith(
+                        '1.0 GiB total | ' + expected + ' uptime'))
+                    observe.assert_called_once_with()
+                    diagnose.assert_called_once_with(commands=())
+
     def test_sysinfo_single_file_shell_and_cli(self):
         for args in [('sysinfo',), ('run', 'sysinfo')]:
             result = self.cli(*args)
