@@ -160,13 +160,30 @@ class TestLiveOnto(unittest.TestCase):
             expected = {"order": ["a", "b", "c"], "cycle": None}
             baseline = self.call_onto("order", source, env=env, cwd=root).json()
             self.assertEqual(baseline, expected)
+            # First change cache state without changing the dial or input.
+            self.assertEqual(self.call_onto("order", source, env=env, cwd=root).json(),
+                             baseline, "warm online")
             dial.write_text("0\n", encoding="utf-8")
+            self.assertEqual(self.call_onto("order", source, env=env, cwd=root).json(),
+                             baseline, "warm offline")
             moved = root / "relocated 日本語"
             moved.mkdir()
-            candidate = moved / "renamed graph.json"
-            candidate.write_bytes(original)
-            self.assertEqual(self.call_onto("order", candidate.name, env=env, cwd=moved).json(),
-                             baseline)
+            renamed_file = root / "renamed graph.json"
+            relocated_file = moved / source.name
+            candidate = moved / renamed_file.name
+            for copy in (renamed_file, relocated_file, candidate):
+                copy.write_bytes(original)
+            # Hold the warm offline environment constant: independent factors,
+            # then the original combined relative-path case.
+            for factor, path, cwd in (
+                ("cwd", source, moved),
+                ("filename", renamed_file, root),
+                ("placement", relocated_file, root),
+                ("combined", candidate.name, moved),
+            ):
+                with self.subTest(factor=factor):
+                    self.assertEqual(self.call_onto("order", path, env=env, cwd=cwd).json(),
+                                     baseline)
             names = {"a": "z", "b": "x", "c": "y"}
             renamed = {"nodes": [{"id": names[row["id"]]} for row in graph["nodes"]],
                        "edges": [dict(row, source=names[row["source"]], target=names[row["target"]])
@@ -174,6 +191,21 @@ class TestLiveOnto(unittest.TestCase):
             candidate.write_text(json.dumps(renamed), encoding="utf-8")
             self.assertEqual(self.call_onto("order", candidate.name, env=env, cwd=moved).json(),
                              {"order": ["z", "x", "y"], "cycle": None})
+            # Each removal starts from the same renamed graph, not the
+            # previous mutant. All three nodes remain present in the edges.
+            for removed, expected_order in (
+                (("z", "y"), ["z", "x", "y"]),
+                (("z", "x"), ["x", "z", "y"]),
+            ):
+                with self.subTest(removed_edge=removed):
+                    reduced = dict(renamed, edges=[
+                        row for row in renamed["edges"]
+                        if (row["source"], row["target"]) != removed])
+                    self.assertEqual(len(reduced["edges"]), 2)
+                    candidate.write_text(json.dumps(reduced), encoding="utf-8")
+                    self.assertEqual(self.call_onto("order", candidate.name, env=env, cwd=moved).json(),
+                                     {"order": expected_order, "cycle": None})
+            # Cycle injection starts from the unremoved graph.
             renamed["edges"].append({"source": "y", "target": "z", "relation": "depends"})
             candidate.write_text(json.dumps(renamed), encoding="utf-8")
             invalid = self.call_onto("order", candidate.name, env=env, cwd=moved).json()
