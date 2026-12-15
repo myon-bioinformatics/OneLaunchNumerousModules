@@ -57,8 +57,16 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         job = fleet.workflow_job(ROOT, "test")
         self.assertNotIn("python -m unittest discover", job)
         self.assertNotIn("steps.stdlib.outcome", job)
-        self.assertEqual(job.count("uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml"), 1)
-        self.assertIn("OLNM_TEST_UV: '1'", job)
+        pytest = "uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q "
+        # The long files run beside the rest: each test file is named by exactly one of the two steps.
+        long_files = ["tests/test_input_assistance.py", "tests/test_docs.py"]
+        self.assertEqual(job.count(pytest + "tests --junitxml=reports/junit.xml "
+                                   + " ".join("--ignore=" + name for name in long_files) + "\n"), 1)
+        self.assertEqual(job.count(pytest + " ".join(long_files) + " --junitxml=reports/junit-long.xml\n"), 1)
+        self.assertEqual(job.count(pytest), 3)  # the rest, the long files, the live smoke
+        self.assertEqual(job.count("--ignore="), len(long_files))
+        for name in long_files:
+            self.assertTrue((ROOT / name).is_file(), name)
         self.assertNotIn("continue-on-error: true", job)
         # Shell tests need zsh, but Node and uv setup are independent of apt.
         install = job.index("id: install-zsh")
@@ -67,9 +75,15 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertIn("background: true", job[install:ready].split("      - uses:", 1)[0])
         for setup in ("actions/setup-node@", "astral-sh/setup-uv@"):
             self.assertIn(setup, job[install:ready])
-        producer = job.index("id: shell-tests")
-        self.assertLess(ready, producer)
-        joined = job.index("- wait: shell-tests")
+        long_producer = job.index("id: shell-tests-long\n")
+        producer = job.index("id: shell-tests\n")
+        self.assertLess(ready, long_producer)
+        self.assertLess(long_producer, producer)
+        # The uv lifecycle tests (tests/test_docs.py) are in the long step.
+        self.assertIn("background: true", job[long_producer:producer])
+        self.assertIn("OLNM_TEST_UV: '1'", job[long_producer:producer])
+        joined = job.index("- wait: shell-tests\n")
+        long_joined = job.index("- wait: shell-tests-long\n")
         consumer = job.index("name: Smoke test pinned ONTO and OLNM workflow delegation")
         first_checkout = job.index("      - name: Checkout verified NagoyAction for OLNM delegation")
         self.assertIn("background: true", job[producer:first_checkout])
@@ -78,7 +92,11 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertNotIn("      - parallel:", job[first_checkout:joined])
         self.assertLess(producer, joined)
         self.assertLess(joined, consumer)
-        self.assertEqual(job.count("- wait: shell-tests"), 1)
+        # The long files join first, so a failure there still leaves the other report written.
+        self.assertLess(producer, long_joined)
+        self.assertLess(long_joined, joined)
+        self.assertEqual(job.count("- wait: shell-tests\n"), 1)
+        self.assertEqual(job.count("- wait: shell-tests-long\n"), 1)
         upload = job.split("name: Preserve raw JUnit (including failed tests)", 1)[1]
         self.assertIn("if: ${{ !cancelled() }}", upload)
         self.assertIn("name: junit-py3.x", upload)
@@ -89,7 +107,7 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         for expected in ("needs: [test, actionlint, python-result-parity, heartbeat]",
                          "if: ${{ !cancelled() && (github.event.schedule != '37 0-20,22-23 * * *' || contains(needs.*.result, 'failure')) }}",
                          "producer-failed: ${{ contains(needs.*.result, 'failure') }}",
-                         "commit-sha: ${{ github.sha }}", "junit-py3.x/junit.xml",
+                         "commit-sha: ${{ github.sha }}", "junit-py3.x/junit.xml", "junit-py3.x/junit-long.xml",
                          "reusable-junit-identity.yml@main", "contents: read", "actions: read"):
             self.assertIn(expected, collector)
         self.assertNotIn(": write", collector)

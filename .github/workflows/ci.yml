@@ -61,12 +61,18 @@ jobs:
           version: latest
           python-version: "3.15"
       - wait: install-zsh
-      - name: Run shell, calculator, and uv lifecycle tests with native JUnit
-        id: shell-tests
+      # The two long test files run beside the rest; tests/test_fleet.py keeps the two lists equal,
+      # so every test file runs exactly once.
+      - name: Run the long input assistance and uv lifecycle test files with native JUnit
+        id: shell-tests-long
         background: true
         env:
           OLNM_TEST_UV: '1'
-        run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml
+        run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests/test_input_assistance.py tests/test_docs.py --junitxml=reports/junit-long.xml
+      - name: Run shell, calculator, and delegation tests with native JUnit
+        id: shell-tests
+        background: true
+        run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml --ignore=tests/test_input_assistance.py --ignore=tests/test_docs.py
       # The independent fleet audit runs on PRs and the existing daily schedule, not a duplicate push lane.
       # Checkout actions share runner event context; launch one at a time.
       # Keep the independent shell tests in the existing background step.
@@ -185,7 +191,9 @@ jobs:
       - name: Restore xprobe's existing locked reader tools
         if: github.event_name != 'push'
         run: npm ci --prefix .olnm-live/xprobe/tests/js --no-audit --no-fund
-      # The live audit consumes the completed native JUnit report.
+      # The live audit consumes the completed native JUnit report. The long files join first: they
+      # finish last, so both reports are normally written even when one of the two fails this job.
+      - wait: shell-tests-long
       - wait: shell-tests
       - name: Smoke test pinned ONTO and OLNM workflow delegation
         env:
@@ -233,7 +241,7 @@ jobs:
     with:
       producer-failed: ${{ contains(needs.*.result, 'failure') }}
       commit-sha: ${{ github.sha }}
-      expected-reports: '["junit-py3.x/junit.xml","junit-py3.x/onto-live.xml"]'
+      expected-reports: '["junit-py3.x/junit.xml","junit-py3.x/junit-long.xml","junit-py3.x/onto-live.xml"]'
       artifact-pattern: "junit-py*"
       transport-artifacts: ${{ needs.heartbeat.result != 'skipped' && '["repo-heartbeat/repo-heartbeat.json"]' || '[]' }}
       output-artifact: failure-identity
