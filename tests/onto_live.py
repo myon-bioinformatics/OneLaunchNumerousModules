@@ -124,6 +124,29 @@ class TestLiveOnto(unittest.TestCase):
                     call(*prefix, "get", digest, "--sha256", "0" * 64,
                          "--size", str(len(raw)), "--out", rejected, code=1)
                     self.assertFalse(rejected.exists())
+                    if mode == 0:
+                        # Mutate actual CCCC storage in the isolated warmed lane.
+                        # Keep the source and previous restored output as decoys.
+                        entry = cache / (digest + ".ccz")
+                        stored = entry.read_bytes()
+                        self.assertGreater(len(stored), 1)
+                        entry.unlink()
+                        missing = call(*prefix, *get, "--out", rejected, code=1)
+                        self.assertFalse(missing.stdout.strip())
+                        self.assertFalse(entry.exists())
+                        self.assertFalse(rejected.exists())
+                        truncated = stored[:-1]
+                        entry.write_bytes(truncated)
+                        corrupt = call(*prefix, *get, "--out", rejected, code=1)
+                        self.assertFalse(corrupt.stdout.strip())
+                        self.assertFalse(rejected.exists())
+                        self.assertEqual(entry.read_bytes(), truncated)
+                        entry.write_bytes(stored)
+                        call(*prefix, *get, "--out", rejected)
+                        self.assertEqual(rejected.read_bytes(), raw)
+                        self.assertEqual(entry.read_bytes(), stored)
+                        self.assertEqual(source.read_bytes(), raw)
+                        self.assertEqual(restored.read_bytes(), raw)
                     completed_modes.append(mode)
             # A failed subTest does not abort the loop; never emit a success
             # receipt for a missing or failed lane.
@@ -134,6 +157,8 @@ class TestLiveOnto(unittest.TestCase):
                 "cover_selected": 2, "actual_ci_verdict": None,
                 "cover_order_and_cache_controls": 3,
                 "verified_cache_roundtrip": True, "cache_wrong_digest_rejected": True,
+                "cache_missing_rejected": True, "cache_corruption_rejected": True,
+                "cache_restored_exactly": True,
             }, sort_keys=True), flush=True)
 
     def test_pinned_launcher(self):
