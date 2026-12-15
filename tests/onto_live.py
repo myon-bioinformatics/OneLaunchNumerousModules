@@ -13,13 +13,13 @@ from tests.cli_support import cli_args, utf8_child_env
 
 
 class TestLiveOnto(unittest.TestCase):
-    def call_onto(self, *args, env=None, stdin=None, code=0):
+    def call_onto(self, *args, env=None, stdin=None, code=0, cwd=ROOT):
         env = dict(os.environ if env is None else env)
         for key in ("GH_TOKEN", "GITHUB_TOKEN"):
             env.pop(key, None)
-        result = run_cli(ROOT / "olnm.py", "onto", *args, cwd=ROOT,
+        result = run_cli(ROOT / "olnm.py", "onto", *args, cwd=cwd,
                          env=env, stdin=stdin, timeout=180)
-        self.assertFalse(result.timed_out, result.stderr)
+        self.assertFalse(result.timed_out or result.output_limited, result.stderr)
         self.assertEqual(result.returncode, code, result.stderr)
         return result
 
@@ -140,7 +140,52 @@ class TestLiveOnto(unittest.TestCase):
         self.call_onto("--help")
         result = self.call_onto("versions", "--json")
         commit = result.json()["otl"]["commit"]
-        self.assertRegex(commit, r"^[0-9a-f]{40}$")
+        self.assertEqual(commit, "2c0d12bdcb80258c261bf13849728b9a6891bde3")
+
+    def test_graph_order_survives_path_and_identifier_changes(self):
+        """Real pinned ONTO CLI: isolated files, coordinated renames, cold/warm cache."""
+        with tempfile.TemporaryDirectory(prefix="olnm-graph-") as directory:
+            root = Path(directory)
+            dial = root / "dial"
+            env = dict(os.environ, DIAL_FILE=str(dial), OLNM_HOME=str(root / "state"),
+                       UV_CACHE_DIR=str(root / "cache"), UV_TOOL_DIR=str(root / "tools"))
+            env.pop("UV_OFFLINE", None)
+            dial.write_text("3\n", encoding="utf-8")
+            source = root / "graph.json"
+            graph = {"nodes": [{"id": name} for name in ("a", "b", "c")],
+                     "edges": [{"source": a, "target": b, "relation": "depends"}
+                               for a, b in (("a", "b"), ("b", "c"), ("a", "c"))]}
+            original = json.dumps(graph).encode("utf-8")
+            source.write_bytes(original)
+            expected = {"order": ["a", "b", "c"], "cycle": None}
+            baseline = self.call_onto("order", source, env=env, cwd=root).json()
+            self.assertEqual(baseline, expected)
+            dial.write_text("0\n", encoding="utf-8")
+            moved = root / "relocated 日本語"
+            moved.mkdir()
+            candidate = moved / "renamed graph.json"
+            candidate.write_bytes(original)
+            self.assertEqual(self.call_onto("order", candidate.name, env=env, cwd=moved).json(),
+                             baseline)
+            names = {"a": "z", "b": "x", "c": "y"}
+            renamed = {"nodes": [{"id": names[row["id"]]} for row in graph["nodes"]],
+                       "edges": [dict(row, source=names[row["source"]], target=names[row["target"]])
+                                 for row in graph["edges"]]}
+            candidate.write_text(json.dumps(renamed), encoding="utf-8")
+            self.assertEqual(self.call_onto("order", candidate.name, env=env, cwd=moved).json(),
+                             {"order": ["z", "x", "y"], "cycle": None})
+            renamed["edges"].append({"source": "y", "target": "z", "relation": "depends"})
+            candidate.write_text(json.dumps(renamed), encoding="utf-8")
+            invalid = self.call_onto("order", candidate.name, env=env, cwd=moved).json()
+            self.assertEqual(invalid["order"], [])
+            cycle = invalid["cycle"]
+            self.assertTrue(cycle)
+            self.assertEqual(cycle[0], cycle[-1])
+            self.assertIn("z", cycle)
+            self.assertIn("y", cycle)
+            edges = {(row["source"], row["target"]) for row in renamed["edges"]}
+            self.assertTrue(all(pair in edges for pair in zip(cycle, cycle[1:])))
+            self.assertEqual(source.read_bytes(), original)
 
     def test_online_then_warmed_offline_turtle(self):
         # Keep the original isolated cache and dial order; do not reuse a
