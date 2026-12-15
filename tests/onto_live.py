@@ -219,18 +219,29 @@ class TestLiveOnto(unittest.TestCase):
             self.assertTrue(all(pair in edges for pair in zip(cycle, cycle[1:])))
             # Same path and warm offline provider cache: neither an absent
             # input nor truncated JSON may replay the previous observation.
-            candidate.unlink()
+            # All earlier copies contain valid input. Remove them too so a
+            # hidden fallback to a previous filename cannot satisfy stdin.
+            self.assertEqual(source.read_bytes(), original)
+            graph_paths = (source, renamed_file, relocated_file, candidate)
+            for path in graph_paths:
+                path.unlink()
             absent = self.call_onto("order", candidate.name, env=env, cwd=moved, code=2)
             self.assertFalse(absent.stdout.strip())
             # The same declared bytes delivered via stdin are independent of
             # the removed file and must not fall back to an ambient path.
             self.assertEqual(self.call_onto("order", "-", env=env, cwd=moved,
                                             stdin=original.decode("utf-8")).json(), baseline)
-            self.assertFalse(candidate.exists())
+            self.assertFalse(any(path.exists() for path in graph_paths))
+            # A second, different valid input must not replay the first result.
+            renamed["edges"].pop()  # remove the previously injected cycle
+            self.assertEqual(self.call_onto("order", "-", env=env, cwd=moved,
+                                            stdin=json.dumps(renamed)).json(),
+                             {"order": ["z", "x", "y"], "cycle": None})
+            self.assertFalse(any(path.exists() for path in graph_paths))
             invalid_stdin = self.call_onto("order", "-", env=env, cwd=moved,
                                            stdin=original[:-1].decode("utf-8"), code=2)
             self.assertFalse(invalid_stdin.stdout.strip())
-            self.assertFalse(candidate.exists())
+            self.assertFalse(any(path.exists() for path in graph_paths))
             candidate.write_bytes(original[:-1])
             truncated = self.call_onto("order", candidate.name, env=env, cwd=moved, code=2)
             self.assertFalse(truncated.stdout.strip())
@@ -240,7 +251,7 @@ class TestLiveOnto(unittest.TestCase):
             self.assertEqual(self.call_onto("order", candidate.name, env=env, cwd=moved).json(),
                              expected)
             self.assertEqual(candidate.read_bytes(), original)
-            self.assertEqual(source.read_bytes(), original)
+            self.assertFalse(any(path.exists() for path in graph_paths[:-1]))
 
     def test_online_then_warmed_offline_turtle(self):
         # Keep the original isolated cache and dial order; do not reuse a
