@@ -223,7 +223,14 @@ class TestLiveOnto(unittest.TestCase):
             # hidden fallback to a previous filename cannot satisfy stdin.
             self.assertEqual(source.read_bytes(), original)
             graph_paths = (source, renamed_file, relocated_file, candidate)
-            for path in graph_paths:
+            candidate.unlink()
+            # A missing explicit path must fail even when other valid graph
+            # files are still present; an ambient fallback is not a recovery.
+            absent_with_decoys = self.call_onto("order", candidate.name, env=env, cwd=moved, code=2)
+            self.assertFalse(absent_with_decoys.stdout.strip())
+            self.assertFalse(candidate.exists())
+            for path in graph_paths[:-1]:
+                self.assertEqual(path.read_bytes(), original)
                 path.unlink()
             absent = self.call_onto("order", candidate.name, env=env, cwd=moved, code=2)
             self.assertFalse(absent.stdout.strip())
