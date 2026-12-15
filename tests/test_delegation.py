@@ -654,6 +654,18 @@ class TestBundledYourself(unittest.TestCase):
         self.assertEqual(result.json()['schema_version'],1)
         self.assertFalse((self.work/'state').exists())
 
+    def test_full_report_shares_docker_presence_with_all_probes(self):
+        namespace = olnm._yourself_namespace()
+        output = io.StringIO()
+        with mock.patch.object(shutil, 'which', return_value=None) as lookup, \
+             contextlib.redirect_stdout(output):
+            namespace['main'](['--no-network', '--directory', str(self.work), '--format', 'json'])
+        report = json.loads(output.getvalue())
+        self.assertEqual(sum(call.args[0] == 'docker' for call in lookup.call_args_list), 1)
+        probes = [row for key, row in report['probes'].items() if key.startswith('docker.')]
+        self.assertTrue(probes)
+        self.assertTrue(all(row['error'] == 'not_installed' for row in probes))
+
     def test_full_version_report_observes_git_once(self):
         # Exercise the standalone consumer, with one trusted local fake Git.
         bindir = self.work / 'bin'
