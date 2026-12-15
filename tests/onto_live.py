@@ -217,6 +217,20 @@ class TestLiveOnto(unittest.TestCase):
             self.assertIn("y", cycle)
             edges = {(row["source"], row["target"]) for row in renamed["edges"]}
             self.assertTrue(all(pair in edges for pair in zip(cycle, cycle[1:])))
+            # Same path and warm offline provider cache: neither an absent
+            # input nor truncated JSON may replay the previous observation.
+            candidate.unlink()
+            absent = self.call_onto("order", candidate.name, env=env, cwd=moved, code=2)
+            self.assertFalse(absent.stdout.strip())
+            candidate.write_bytes(original[:-1])
+            truncated = self.call_onto("order", candidate.name, env=env, cwd=moved, code=2)
+            self.assertFalse(truncated.stdout.strip())
+            # Recover the declared input at that same path; the earlier cycle
+            # and input failures must not poison a subsequent valid run.
+            candidate.write_bytes(original)
+            self.assertEqual(self.call_onto("order", candidate.name, env=env, cwd=moved).json(),
+                             expected)
+            self.assertEqual(candidate.read_bytes(), original)
             self.assertEqual(source.read_bytes(), original)
 
     def test_online_then_warmed_offline_turtle(self):
