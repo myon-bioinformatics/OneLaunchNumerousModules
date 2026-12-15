@@ -60,7 +60,15 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertEqual(job.count("uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml"), 1)
         self.assertIn("OLNM_TEST_UV: '1'", job)
         self.assertNotIn("continue-on-error: true", job)
+        # Shell tests need zsh, but Node and uv setup are independent of apt.
+        install = job.index("id: install-zsh")
+        ready = job.index("- wait: install-zsh")
+        self.assertEqual(job.count("- wait: install-zsh"), 1)
+        self.assertIn("background: true", job[install:ready].split("      - uses:", 1)[0])
+        for setup in ("actions/setup-node@", "astral-sh/setup-uv@"):
+            self.assertIn(setup, job[install:ready])
         producer = job.index("id: shell-tests")
+        self.assertLess(ready, producer)
         joined = job.index("- wait: shell-tests")
         consumer = job.index("name: Smoke test pinned ONTO and OLNM workflow delegation")
         first_checkout = job.index("      - name: Checkout verified NagoyAction for OLNM delegation")

@@ -40,13 +40,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '26.15.0'
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: latest
-          python-version: "3.15"
       - name: Checkout canonical CaChereCyCle nano_apt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,7 +50,17 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Install zsh via CCCC nano_apt
+        id: install-zsh
+        background: true
         run: sudo python3 -S .nano-apt/ci/nano_apt.py --list ci/apt-shells.txt --install --strict
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.0'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest
+          python-version: "3.15"
+      - wait: install-zsh
       - name: Run shell, calculator, and uv lifecycle tests with native JUnit
         id: shell-tests
         background: true
