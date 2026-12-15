@@ -771,22 +771,27 @@ class TestLiveWorkflowFleet(unittest.TestCase):
 
     def _digest_saved_test_report(self, call, *, dial):
         """Digest completed ordinary-test evidence through the pinned CLI."""
+        import re
         from hashlib import sha256
         from zipfile import ZipFile
 
-        source = ROOT / "reports/junit.xml"
-        self.assertTrue(source.is_file(), "ordinary tests must finish before the live audit")
-        raw = source.read_bytes()
+        reports = {}
+        for name in ("junit.xml", "junit-long.xml"):
+            source = ROOT / "reports" / name
+            self.assertTrue(source.is_file(), f"{name} must be ready before the live audit")
+            reports[source] = source.read_bytes()
         with tempfile.TemporaryDirectory(prefix="artifact-digest-", dir=self.root) as directory:
             root = Path(directory)
             archive = root / "ordinary tests.zip"
             with ZipFile(archive, "w") as saved:
-                saved.writestr("junit.xml", raw)
+                for source, raw in reports.items():
+                    saved.writestr(source.name, raw)
             archived = archive.read_bytes()
             working_entries = set(self.root.iterdir())
             result = call("erroroadrunner", "digest", archive, "--limit", "5", "--width", "300")
-            self.assertRegex(result.stdout,
-                             r"(?m)^junit junit\.xml: tests=[1-9][0-9]* failures=0 errors=0 skipped=0$")
+            for source in reports:
+                self.assertRegex(result.stdout, rf"(?m)^junit {re.escape(source.name)}: "
+                                                r"tests=[1-9][0-9]* failures=0 errors=0 skipped=0$")
             self.assertIn("failing JUnit records: 0\n", result.stdout)
             self.assertIn("unverifiable inputs: 0\n", result.stdout)
 
@@ -800,13 +805,14 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             self.assertEqual(truncated.read_bytes(), damaged)
             self.assertEqual(set(root.iterdir()), {archive, truncated})
             self.assertEqual(set(self.root.iterdir()), working_entries)
-        self.assertEqual(source.read_bytes(), raw)
-        print("OLNM_ARTIFACT_DIGEST_EVIDENCE " + json.dumps({
-            "dial": dial, "source": "reports/junit.xml", "source_sha256": sha256(raw).hexdigest(),
-            "archive_exit": 0, "truncated_zip_exit": 2, "missing_zip_exit": 2,
-            "source_unchanged": True, "archive_unchanged": True, "extracted_files": 0,
-            "coverage": "supplied_files_only",
-        }, sort_keys=True), flush=True)
+        for source, raw in reports.items():
+            self.assertEqual(source.read_bytes(), raw)
+            print("OLNM_ARTIFACT_DIGEST_EVIDENCE " + json.dumps({
+                "dial": dial, "source": source.relative_to(ROOT).as_posix(), "source_sha256": sha256(raw).hexdigest(),
+                "archive_exit": 0, "truncated_zip_exit": 2, "missing_zip_exit": 2,
+                "source_unchanged": True, "archive_unchanged": True, "extracted_files": 0,
+                "coverage": "supplied_files_only",
+            }, sort_keys=True), flush=True)
 
     def _observe_saved_junit_signals(self, call):
         """The real launcher preserves failure and unavailable-evidence signals."""
