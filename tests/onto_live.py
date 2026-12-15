@@ -222,6 +222,15 @@ class TestLiveOnto(unittest.TestCase):
             candidate.unlink()
             absent = self.call_onto("order", candidate.name, env=env, cwd=moved, code=2)
             self.assertFalse(absent.stdout.strip())
+            # The same declared bytes delivered via stdin are independent of
+            # the removed file and must not fall back to an ambient path.
+            self.assertEqual(self.call_onto("order", "-", env=env, cwd=moved,
+                                            stdin=original.decode("utf-8")).json(), baseline)
+            self.assertFalse(candidate.exists())
+            invalid_stdin = self.call_onto("order", "-", env=env, cwd=moved,
+                                           stdin=original[:-1].decode("utf-8"), code=2)
+            self.assertFalse(invalid_stdin.stdout.strip())
+            self.assertFalse(candidate.exists())
             candidate.write_bytes(original[:-1])
             truncated = self.call_onto("order", candidate.name, env=env, cwd=moved, code=2)
             self.assertFalse(truncated.stdout.strip())
