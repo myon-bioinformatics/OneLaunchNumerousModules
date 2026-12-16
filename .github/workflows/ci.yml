@@ -138,7 +138,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/myon-bioinformatics
-          ref: 5de736262a0e0bad770e297cd36879c1759eca10
+          ref: 07437d5395e5b3004bc7650eae97ce28aae9b4b2
           path: .olnm-live/parent
           persist-credentials: false
           sparse-checkout: |
