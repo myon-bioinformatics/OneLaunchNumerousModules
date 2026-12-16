@@ -458,6 +458,27 @@ class TestBundledYourself(unittest.TestCase):
         with self.assertRaises(ValueError):
             namespace['process_facts'](0)
 
+    def test_bundled_node_version_rejects_diagnostics_and_nonzero(self):
+        from types import SimpleNamespace
+        namespace = olnm._yourself_namespace()
+        cases = (
+            (b'v26.15.0\n', b'', 0, 'measured', '26.15.0'),
+            (b'', b'warning v26.15.0\n', 0, 'unrecognized_version', None),
+            (b'error: expected 26.15.0', b'', 0, 'unrecognized_version', None),
+            (b'v26.15.0\n', b'', 1, 'nonzero_exit', None),
+        )
+        with mock.patch.object(namespace['shutil'], 'which', return_value='/trusted/node'):
+            for stdout, stderr, code, status, version in cases:
+                with self.subTest(stdout=stdout, stderr=stderr, code=code), \
+                     mock.patch.object(
+                         namespace['subprocess'], 'run',
+                         return_value=SimpleNamespace(
+                             stdout=stdout, stderr=stderr, returncode=code)):
+                    self.assertEqual(
+                        namespace['command_inventory'](['node'], versions=True),
+                        [{'name': 'node', 'available': True,
+                          'version': version, 'status': status}])
+
     def test_sysinfo_reuses_observation_once_and_keeps_missing_distinct(self):
         import socket
         diagnose = mock.Mock(return_value={
