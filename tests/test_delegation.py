@@ -416,7 +416,7 @@ class StdlibCommands(unittest.TestCase):
         self.assertFalse((self.work/'state').exists())
 
     def test_catalog_has_only_fixed_user_repository_sources(self):
-        self.assertEqual(set(olnm._STDLIB_TOOLS),{'xprobe','cli_args','ghi','markdown','ascii_artist','ontautology','onto','erroroadrunner','makimono','pythdragoras','cacherecycle'})
+        self.assertEqual(set(olnm._STDLIB_TOOLS),{'xprobe','cli_args','ghi','markdown','ascii_artist','ontautology','onto','erroroadrunner','makimono','pythdragoras','cacherecycle','dragowing','sakanalytics','topontology','taxontoy','blueprobe','evidence_gif'})
         for name,t in olnm._STDLIB_TOOLS.items():
             self.assertRegex(t['commit'],r'^[a-f0-9]{40}$');self.assertIn(name,olnm.names());self.assertIn(name,olnm.public())
 
@@ -758,6 +758,29 @@ class TestBundledYourself(unittest.TestCase):
         self.assertNotEqual(result.returncode,0)
         self.assertIn('differs from the pinned',result.stderr)
         self.assertEqual(target.read_bytes(),expected)
+
+
+class CheckoutDelegation(unittest.TestCase):
+    def test_coverage_and_checkout_argv(self):
+        import olnm
+        providers = {tool["repo"] for tool in olnm._STDLIB_TOOLS.values()}
+        providers.update(repo for repo, _ in olnm._CHECKOUT_TOOLS.values())
+        providers.update(("myon-bioinformatics", "yourself", "NagoyAction"))
+        self.assertEqual(len(providers), 29)
+        with tempfile.TemporaryDirectory(prefix="trusted repos ") as directory:
+            root = Path(directory)
+            for name, (repo, entry) in olnm._CHECKOUT_TOOLS.items():
+                with self.subTest(name=name):
+                    script = root / repo / entry
+                    script.parent.mkdir(parents=True, exist_ok=True)
+                    argv = [sys.executable, str(ROOT / "olnm.py"), name, "--", "--help", "a b", "$(exit 9)"]
+                    env = dict(os.environ, OLNM_CHECKOUTS=directory)
+                    missing = subprocess.run(argv, env=env, capture_output=True)
+                    self.assertEqual(missing.returncode, 127)
+                    script.write_text("import json, sys\nprint(json.dumps(sys.argv))\nsys.exit(7)\n")
+                    result = subprocess.run(argv, env=env, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 7, result.stderr)
+                    self.assertEqual(json.loads(result.stdout), [str(script.resolve()), *argv[4:]])
 
 
 if __name__ == "__main__":

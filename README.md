@@ -4,7 +4,7 @@
   <img src="https://myon-bioinformatics.github.io/OneLaunchNumerousModules/icon.png" width="160" height="160" alt="olnm のアイコン：巻物に Python ロゴと周辺の開発ツール">
 </p>
 
-bash/zsh 用の **256 個のシェル関数**と、それを Python・Node から名前で呼べる **35 個の Python API**。
+bash/zsh 用の **262 個のシェル関数**と、それを Python・Node から名前で呼べる **41 個の Python API**。
 ローカル GitHub（Gitea / Forgejo）・ワークフロー検査・パイプライン実行は NagoyAction へ転送する。
 実装は `olnm.py` 1 ファイル、実行時の Python 外部依存はゼロ。
 Python 3.12 以降（✅ 3.12 は SHA 照合で確認済み ／ 🧪 実装とテストは最新の 3.x ／ ⭐ 推奨: 最新の 3.x）、Linux（Ubuntu / WSL の Ubuntu）の bash/zsh を対象とする。
@@ -277,6 +277,12 @@ yourself --minimal --format json
 | erroroadrunner | myon-bioinformatics/Err-o-RoadRunner | 同上。失敗証跡の診断 |
 | makimono | myon-bioinformatics/MAKIMONO | 同上。既定は portable-execution |
 | pythdragoras | myon-bioinformatics/PythDRagoras | 同上。conditions / set-cover |
+| dragowing | myon-bioinformatics/DRAgoWing | 固定 SHA の `dragowing` |
+| sakanalytics | myon-bioinformatics/SakAnalytics | 固定 SHA の `sakanalytics` |
+| topontology | myon-bioinformatics/TopOntoLogy | 固定 SHA の `topontology` |
+| taxontoy | myon-bioinformatics/TaxOntOy | 固定 SHA の `taxontoy` |
+| blueprobe | myon-bioinformatics/BlueProbe | 固定 SHA の `blueprobe` |
+| evidence_gif | myon-bioinformatics/BrowserTestKit | 固定 SHA の `evidence-gif` |
 | cacherecycle | myon-bioinformatics/CaChereCyCle | 同上。cache / archive / spell |
 
 追加の単一ファイル群をolnm.pyへ重複コピーせず、各リポジトリの最小限の配布設定を利用する。
@@ -311,6 +317,26 @@ uvのoffline指定は子ツールの通信を遮断しない。ghiのAPI操作�
 olnmを介さず常用コマンドとして登録したい場合は、各リポジトリで `uv tool install .`。
 別プロジェクトからimportする場合は `uv add /絶対パス/リポジトリ` を使う。
 設定は build-system・既存モジュール・console script を中心とした最小限とし、実行時依存は増やさない。
+
+## ローカルの提供元を直接呼ぶ
+
+信頼する各 checkout を並べたディレクトリを `OLNM_CHECKOUTS` に指定する。
+例として `OLNM_CHECKOUTS=/work/repos olnm ssis --help` は
+`/work/repos/SciSeqInfSuites/ssis.py` を現在の Python で実行する。
+取得・導入は行わず、各 checkout の版と実行環境を使う。作業ディレクトリは維持する。
+未設定時の --help は OLNM の説明のみ。入口がなければ実行は 127 で終了する。
+
+| olnm コマンド | checkout 内の入口 |
+|---|---|
+| `ssis` | `SciSeqInfSuites/ssis.py` |
+| `ffss` | `FluidFullSpeedSimulation/ffss.py` |
+| `ironmate` | `Ironmate/ironmate.py` |
+| `pysaiyanweboo` | `PySaiyanWeBoo/pysaiyanweboo.py` |
+| `queryu` | `QueRyu/queryu.py` |
+| `talkcompress` | `TalkCompress/talkcompress.py` |
+| `aoi` | `Aoi/aoi.py` |
+| `portfolio` | `myon-bioinformatics.github.io/scripts/project_pages.py` |
+| `nvd_nist_known_vulns` | `nvd_nist_known_vulns/nvd_nist_known_vulns.py` |
 
 ### 命題・キャッシュ・クロスランタイムと横断計画
 
@@ -1299,7 +1325,7 @@ python3 -m unittest discover -s tests -v
 ```
 
 forge 本体のテスト（偽 Forgejo による CLI / REST、実 Gitea 1.27.3 の CI）は NagoyAction 側にある。olnm のテストは、偽の `nagoyaction` で引数・終了コードの転送、forge があるときの dial の委譲と拒否、ダイヤル名を確認する。
-実際の forge 取得、外部サービスへの push、全 256 関数の副作用を伴う実行はこのテストでは行わない。docker / gh / systemctl などを呼ぶ関数は、偽のコマンドで渡す引数だけを確認する。
+実際の forge 取得、外部サービスへの push、全 262 関数の副作用を伴う実行はこのテストでは行わない。docker / gh / systemctl などを呼ぶ関数は、偽のコマンドで渡す引数だけを確認する。
 全関数の定義・名前の一意性、全 CLI 階層のヘルプ、代表例の実出力・終了コードを確認する。
 Python ワンライナー、Node の引数配列、JSON、stdin、空白を含むパス、uv の導入経路も確認する。
 追加の入力支援テストは bash / zsh の補完登録と候補、疑似端末での式入力と Tab、タイポ候補、不正JSON、Node/Bun不在時の案内を確認する。zsh / readline がない環境では該当ケースのみ skip。
@@ -1371,6 +1397,12 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 | `makimono(*args: str) -> int` | `raise SystemExit(olnm.makimono("--help"))` | MAKIMONO CLI | 固定コミットの既存コマンドへ委譲。 |
 | `pythdragoras(*args: str) -> int` | `raise SystemExit(olnm.pythdragoras("--help"))` | PythDRagoras CLI | 固定コミットの既存コマンドへ委譲。 |
 | `cacherecycle(*args: str) -> int` | `raise SystemExit(olnm.cacherecycle("--help"))` | CaChereCyCle CLI | 固定コミットの既存コマンドへ委譲。 |
+| `dragowing(*args: str) -> int` | `raise SystemExit(olnm.dragowing("--help"))` | DRAgoWing | 固定 SHA の `dragowing` へ委譲。 |
+| `sakanalytics(*args: str) -> int` | `raise SystemExit(olnm.sakanalytics("--help"))` | SakAnalytics | 固定 SHA の `sakanalytics` へ委譲。 |
+| `topontology(*args: str) -> int` | `raise SystemExit(olnm.topontology("--help"))` | TopOntoLogy | 固定 SHA の `topontology` へ委譲。 |
+| `taxontoy(*args: str) -> int` | `raise SystemExit(olnm.taxontoy("--help"))` | TaxOntOy | 固定 SHA の `taxontoy` へ委譲。 |
+| `blueprobe(*args: str) -> int` | `raise SystemExit(olnm.blueprobe("--help"))` | BlueProbe | 固定 SHA の `blueprobe` へ委譲。 |
+| `evidence_gif(*args: str) -> int` | `raise SystemExit(olnm.evidence_gif("--help"))` | BrowserTestKit | 固定 SHA の `evidence-gif` へ委譲。 |
 | `fleet(*args: str) -> int` | `raise SystemExit(olnm.fleet("--help"))` | 親の横断計画 | OLNM_FLEET_ROOT の既存ツールへ委譲。 |
 | `yourself(*args: str) -> int` | `raise SystemExit(olnm.yourself("--minimal", "--format", "json"))` | yourself サブコマンドを使う | 登録・ダウンロード不要の同梱版 main(argv)。戻り値は終了コード。 |
 | `sections() -> list[str]` | `olnm.sections()` | `sections` | Section names in file order. |
@@ -1439,6 +1471,12 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 | `makimono` | 📦 cross-runtime tools via MAKIMONO's pinned console scripts |
 | `pythdragoras` | 📦 named conditions and set-cover via pinned PythDRagoras |
 | `cacherecycle` | 📦 verified byte cache and archives via pinned CCCC |
+| `evidence_gif` | 📦 launch BrowserTestKit via pinned evidence-gif |
+| `blueprobe` | 📦 launch BlueProbe via pinned blueprobe |
+| `taxontoy` | 📦 launch TaxOntOy via pinned taxontoy |
+| `topontology` | 📦 launch TopOntoLogy via pinned topontology |
+| `sakanalytics` | 📦 launch SakAnalytics via pinned sakanalytics |
+| `dragowing` | 📦 launch DRAgoWing via pinned dragowing |
 | `fleet` | 📦 parent repository fleet plan via an explicit trusted checkout |
 | `pyimp` | 📥 check if module is importable and where (pyimp numpy) |
 | `pymods` | 📦 list top-level importable third-party modules |
