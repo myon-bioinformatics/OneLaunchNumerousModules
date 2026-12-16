@@ -337,6 +337,86 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self.assertEqual(report["ok"], not report["findings"])
         return report
 
+    def test_completion_dependencies_and_component_mutations(self):
+        """Distinguish repeated call sites from repeated work in one invocation."""
+        import inspect
+        import olnm
+
+        probe = cli_args.load_vendored("olnm_live_xprobe", self.xprobe)
+        functions = ("main", "_completion", "_yourself_completion", "build_parser")
+        graph = {
+            "nodes": [{"id": name, "type": "Function"} for name in functions],
+            "edges": [{"source": name, "relation": "calls", "target": ref["name"]}
+                      for name in functions
+                      for ref in probe.python_call_references(
+                          inspect.getsource(getattr(olnm, name)), names=functions)],
+        }
+
+        def evaluate(provider, args, payload):
+            result = run_cli(ROOT / "olnm.py", provider, *args, cwd=self.root,
+                             env=self.env, stdin=json.dumps(payload), timeout=180)
+            self.assertFalse(result.timed_out or result.output_limited)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.json()
+
+        report = evaluate("onto", ("dependencies", "-", "--relation", "calls"), graph)
+        helper = "_yourself_completion"
+        self.assertIsNone(report["cycle"])
+        # Three mutually exclusive routes (yourself, olnm yourself and olnm run yourself).
+        self.assertEqual(report["duplicates"], [
+            {"source": "_completion", "target": helper, "count": 3}])
+        self.assertEqual(report["redundant"], [{"source": "main", "target": "build_parser",
+                                               "path": ["main", "_completion", "build_parser"]}])
+
+        executions = []
+
+        def observe(workspace, paths):
+            source = paths["olnm.py"]
+            env = dict(self.env, HOME=str(workspace), OLNM_HOME=str(workspace / "state"),
+                       DIAL_FILE=str(workspace / "dial"))
+            result = run_cli(source, "complete", "--", "olnm", "run", "yourself", "--format", "",
+                             cwd=workspace, env=env, python_options=("-I", "-S", "-B"), timeout=15)
+            executions.append(result)
+            self.assertTrue(result.executed and not result.timed_out and not result.output_limited)
+            self.assertEqual([p for p in workspace.rglob("*") if p.is_file()], [source])
+            if result.returncode:
+                raise ChildProcessError(result.returncode)
+            self.assertEqual(result.stderr, "")
+            self.assertEqual(result.stdout.splitlines(), ["json", "markdown", "text"])
+            return result.stdout.encode()
+
+        same = {"olnm.py": "olnm.py"}
+        trials = {
+            "move": probe.relocation_probe(ROOT, {"olnm.py": "移設 先/tool.py"}, observe=observe),
+            "rename": probe.relocation_probe(ROOT, same, observe=observe,
+                                             python_renames={"olnm.py": {helper: "_format_hints"}}),
+            "remove": probe.relocation_probe(ROOT, same, observe=observe,
+                                             python_deletions={"olnm.py": [helper]}),
+        }
+        for receipt in trials.values():
+            self.assertIs(receipt["candidate_attempted"], True, receipt)
+            self.assertNotEqual(receipt["baseline_snapshot_sha256"], receipt["candidate_snapshot_sha256"])
+            self.assertEqual(receipt["baseline_snapshot_sha256"], trials["move"]["baseline_snapshot_sha256"])
+            self.assertEqual(receipt["baseline_sha256"], trials["move"]["baseline_sha256"])
+        self.assertEqual(trials["remove"]["error_type"], "ChildProcessError")
+        self.assertIn("NameError", executions[-1].stderr)
+        self.assertIn(helper, executions[-1].stderr)
+        facts = {"exits": [r.returncode for r in executions],
+                 "statuses": [r["status"] for r in trials.values()]}
+        conditions = {
+            "exact": {"col": "exits", "op": "sequence_equals", "value": [0, 0, 0, 0, 0, 1]},
+            "effects": {"col": "statuses", "op": "sequence_equals",
+                        "value": ["pass", "pass", "deletion_failed"]},
+            "all_survive": {"col": "statuses", "op": "set_equals", "value": ["pass"]},
+            "unknown": {"col": "other_routes", "op": "==", "value": True},
+        }
+        verdicts = evaluate("pythdragoras", ("conditions",), {"facts": facts, "conditions": conditions})
+        self.assertEqual(verdicts, {"exact": True, "effects": True, "all_survive": False, "unknown": None})
+        self.assertEqual(len(executions), 6)
+        print("OLNM_COMPLETION_EVIDENCE " + json.dumps({
+            "dependencies": report, "trials": trials, "facts": facts, "verdicts": verdicts,
+        }, sort_keys=True), flush=True)
+
     def test_parent_fleet_query_via_olnm(self):
         parent = ROOT / ".olnm-live/parent"
         self.env["OLNM_FLEET_ROOT"] = str(parent)

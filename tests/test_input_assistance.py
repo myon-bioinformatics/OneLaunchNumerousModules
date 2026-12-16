@@ -122,6 +122,15 @@ class TestInputAssistance(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "--offline")
         self.assertEqual(self.cli("complete", "--", "olnm", "run", "calc", "x").stdout, "")
 
+    def test_completion_reuses_the_parser_for_each_invocation(self):
+        for words, expected in ((["olnm", "ls", "--off"], "--offline"),
+                                (["olnm", "run", "yourself", "--fo"], "--format")):
+            with self.subTest(words=words), mock.patch.object(
+                    olnm, "build_parser", wraps=olnm.build_parser) as build, mock.patch("builtins.print") as emit:
+                self.assertEqual(olnm.main(["complete", "--", *words]), 0)
+                emit.assert_called_once_with(expected)
+                build.assert_called_once_with()
+
     def test_bash_completion_registration_and_replies(self):
         result = self.shell('complete -p olnm; COMP_WORDS=(olnm hub s); COMP_CWORD=2; _olnm_complete_bash; printf "%s\\n" "${COMPREPLY[@]}"')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -432,7 +441,6 @@ class TestCalculator(unittest.TestCase):
         self.assertEqual(self.cli('calc', '--engine', 'bad', '1').returncode, 2)
         self.assertIn('usage:', self.cli('calc', '--help').stdout)
         import olnm
-        from unittest import mock
         with mock.patch.object(olnm.subprocess, 'run', side_effect=FileNotFoundError):
             self.assertEqual(olnm.calculate('1', engine='node'), 127)
         self.assertEqual(olnm.calculate('1', engine='bad'), 1)
