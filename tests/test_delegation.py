@@ -416,7 +416,7 @@ class StdlibCommands(unittest.TestCase):
         self.assertFalse((self.work/'state').exists())
 
     def test_catalog_has_only_fixed_user_repository_sources(self):
-        self.assertEqual(set(olnm._STDLIB_TOOLS),{'xprobe','cli_args','ghi','markdown','ascii_artist','ontautology','onto','erroroadrunner','makimono','pythdragoras','cacherecycle','dragowing','sakanalytics','topontology','taxontoy','blueprobe','evidence_gif'})
+        self.assertEqual(set(olnm._STDLIB_TOOLS),{'xprobe','cli_args','ghi','markdown','ascii_artist','ontautology','onto','erroroadrunner','makimono','pythdragoras','cacherecycle','dragowing','sakanalytics','topontology','taxontoy','blueprobe','evidence_gif','btk'})
         for name,t in olnm._STDLIB_TOOLS.items():
             self.assertRegex(t['commit'],r'^[a-f0-9]{40}$');self.assertIn(name,olnm.names());self.assertIn(name,olnm.public())
 

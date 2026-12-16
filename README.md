@@ -4,7 +4,7 @@
   <img src="https://myon-bioinformatics.github.io/OneLaunchNumerousModules/icon.png" width="160" height="160" alt="olnm のアイコン：巻物に Python ロゴと周辺の開発ツール">
 </p>
 
-bash/zsh 用の **262 個のシェル関数**と、それを Python・Node から名前で呼べる **41 個の Python API**。
+bash/zsh 用の **267 個のシェル関数**と、それを Python・Node から名前で呼べる **42 個の Python API**。
 ローカル GitHub（Gitea / Forgejo）・ワークフロー検査・パイプライン実行は NagoyAction へ転送する。
 実装は `olnm.py` 1 ファイル、実行時の Python 外部依存はゼロ。
 Python 3.12 以降（✅ 3.12 は SHA 照合で確認済み ／ 🧪 実装とテストは最新の 3.x ／ ⭐ 推奨: 最新の 3.x）、Linux（Ubuntu / WSL の Ubuntu）の bash/zsh を対象とする。
@@ -283,6 +283,7 @@ yourself --minimal --format json
 | taxontoy | myon-bioinformatics/TaxOntOy | 固定 SHA の `taxontoy` |
 | blueprobe | myon-bioinformatics/BlueProbe | 固定 SHA の `blueprobe` |
 | evidence_gif | myon-bioinformatics/BrowserTestKit | 固定 SHA の `evidence-gif` |
+| btk | myon-bioinformatics/BrowserTestKit | 固定 SHA の `btk`（`chrome which/dom/shot/pdf` 等） |
 | cacherecycle | myon-bioinformatics/CaChereCyCle | 同上。cache / archive / spell |
 
 追加の単一ファイル群をolnm.pyへ重複コピーせず、各リポジトリの最小限の配布設定を利用する。
@@ -1346,7 +1347,7 @@ python3 -m unittest discover -s tests -v
 ```
 
 forge 本体のテスト（偽 Forgejo による CLI / REST、実 Gitea 1.27.3 の CI）は NagoyAction 側にある。olnm のテストは、偽の `nagoyaction` で引数・終了コードの転送、forge があるときの dial の委譲と拒否、ダイヤル名を確認する。
-実際の forge 取得、外部サービスへの push、全 262 関数の副作用を伴う実行はこのテストでは行わない。docker / gh / systemctl などを呼ぶ関数は、偽のコマンドで渡す引数だけを確認する。
+実際の forge 取得、外部サービスへの push、全 267 関数の副作用を伴う実行はこのテストでは行わない。docker / gh / systemctl などを呼ぶ関数は、偽のコマンドで渡す引数だけを確認する。
 全関数の定義・名前の一意性、全 CLI 階層のヘルプ、代表例の実出力・終了コードを確認する。
 Python ワンライナー、Node の引数配列、JSON、stdin、空白を含むパス、uv の導入経路も確認する。
 追加の入力支援テストは bash / zsh の補完登録と候補、疑似端末での式入力と Tab、タイポ候補、不正JSON、Node/Bun不在時の案内を確認する。zsh / readline がない環境では該当ケースのみ skip。
@@ -1424,6 +1425,7 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 | `taxontoy(*args: str) -> int` | `raise SystemExit(olnm.taxontoy("--help"))` | TaxOntOy | 固定 SHA の `taxontoy` へ委譲。 |
 | `blueprobe(*args: str) -> int` | `raise SystemExit(olnm.blueprobe("--help"))` | BlueProbe | 固定 SHA の `blueprobe` へ委譲。 |
 | `evidence_gif(*args: str) -> int` | `raise SystemExit(olnm.evidence_gif("--help"))` | BrowserTestKit | 固定 SHA の `evidence-gif` へ委譲。 |
+| `btk(*args: str) -> int` | `raise SystemExit(olnm.btk("--help"))` | BrowserTestKit | 固定 SHA の `btk` へ委譲。 |
 | `fleet(*args: str) -> int` | `raise SystemExit(olnm.fleet("--help"))` | 親の横断計画 | OLNM_FLEET_ROOT の既存ツールへ委譲。 |
 | `yourself(*args: str) -> int` | `raise SystemExit(olnm.yourself("--minimal", "--format", "json"))` | yourself サブコマンドを使う | 登録・ダウンロード不要の同梱版 main(argv)。戻り値は終了コード。 |
 | `sections() -> list[str]` | `olnm.sections()` | `sections` | Section names in file order. |
@@ -1493,6 +1495,7 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 | `pythdragoras` | 📦 named conditions and set-cover via pinned PythDRagoras |
 | `cacherecycle` | 📦 verified byte cache and archives via pinned CCCC |
 | `evidence_gif` | 📦 launch BrowserTestKit via pinned evidence-gif |
+| `btk` | 📦 launch BrowserTestKit stdlib CLI (chrome which/dom/shot/pdf, etc.) via pinned btk |
 | `blueprobe` | 📦 launch BlueProbe via pinned blueprobe |
 | `taxontoy` | 📦 launch TaxOntOy via pinned taxontoy |
 | `topontology` | 📦 launch TopOntoLogy via pinned topontology |
@@ -1670,6 +1673,15 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 | `dns` | 🔍 dns lookup (dns example.com) |
 | `certinfo` | 🔐 🌍(or intranet) show tls cert dates of a host (certinfo example.com) |
 | `waitport` | ⏳ wait until host:port is open (waitport localhost 5432) |
+
+### chrome
+
+| 関数 | 説明 |
+|---|---|
+| `chromewhich` | 🔎 find installed chrome / chromium / headless-shell and print its version |
+| `chromedom` | 🌐 dump JS-rendered DOM via headless Chromium (chromedom url_or_file) |
+| `chromeshot` | 📸 capture PNG screenshot via headless Chromium (chromeshot url_or_file out.png [WxH]) |
+| `chromepdf` | 📄 render PDF via headless Chromium (chromepdf url_or_file out.pdf) |
 
 ### system
 

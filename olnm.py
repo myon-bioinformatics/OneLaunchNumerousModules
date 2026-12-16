@@ -137,6 +137,8 @@ pythdragoras() { python3 "$OLNM_PY" pythdragoras "$@"; }
 cacherecycle() { python3 "$OLNM_PY" cacherecycle "$@"; }
 # 📦 evidence_gif: launch BrowserTestKit via pinned evidence-gif
 evidence_gif() { python3 "$OLNM_PY" evidence_gif "$@"; }
+# 📦 btk: launch BrowserTestKit stdlib CLI (chrome which/dom/shot/pdf, etc.) via pinned btk
+btk() { python3 "$OLNM_PY" btk "$@"; }
 # 📦 blueprobe: launch BlueProbe via pinned blueprobe
 blueprobe() { python3 "$OLNM_PY" blueprobe "$@"; }
 # 📦 taxontoy: launch TaxOntOy via pinned taxontoy
@@ -435,6 +437,16 @@ dns() { command -v dig >/dev/null && dig +short "$@" || getent hosts "$1"; }
 certinfo() { echo | openssl s_client -servername "$1" -connect "$1:${2:-443}" 2>/dev/null | openssl x509 -noout -dates -subject; }
 # ⏳ waitport: wait until host:port is open (waitport localhost 5432)
 waitport() { until (echo > "/dev/tcp/$1/$2") 2>/dev/null; do sleep 1; done; echo "✅ $1:$2"; }
+
+# ───────────────────────── 🌐 chrome ─────────────────────────
+# 🔎 chromewhich: find installed chrome / chromium / headless-shell and print its version
+chromewhich() { local c; for c in google-chrome chromium chromium-browser chrome chrome-headless-shell; do command -v "$c" 2>/dev/null && "$c" --version && return 0; done; echo "no chromium binary found" >&2; return 1; }
+# 🌐 chromedom: dump JS-rendered DOM via headless Chromium (chromedom url_or_file)
+chromedom() { local c t="$1"; c="$(command -v google-chrome || command -v chromium || command -v chromium-browser || command -v chrome)" || { echo "no chromium binary found" >&2; return 1; }; [ -e "$t" ] && t="file://$(realpath "$t")"; "$c" --headless=new --disable-gpu --no-sandbox --dump-dom "$t"; }
+# 📸 chromeshot: capture PNG screenshot via headless Chromium (chromeshot url_or_file out.png [WxH])
+chromeshot() { local c t="$1" o="${2:-shot.png}" s="${3:-1280,720}"; s="${s/x/,}"; c="$(command -v google-chrome || command -v chromium || command -v chromium-browser || command -v chrome)" || { echo "no chromium binary found" >&2; return 1; }; [ -e "$t" ] && t="file://$(realpath "$t")"; "$c" --headless=new --disable-gpu --no-sandbox --window-size="$s" --screenshot="$o" "$t"; }
+# 📄 chromepdf: render PDF via headless Chromium (chromepdf url_or_file out.pdf)
+chromepdf() { local c t="$1" o="${2:-out.pdf}"; c="$(command -v google-chrome || command -v chromium || command -v chromium-browser || command -v chrome)" || { echo "no chromium binary found" >&2; return 1; }; [ -e "$t" ] && t="file://$(realpath "$t")"; "$c" --headless=new --disable-gpu --no-sandbox --print-to-pdf="$o" "$t"; }
 
 # ───────────────────────── 🖥️ system ─────────────────────────
 # ⬆️ up: 🌍 apt update + upgrade + autoremove
@@ -856,7 +868,7 @@ def mise(*args: str) -> int:
 
 
 # BEGIN STDLIB TOOL SOURCES (reviewed commits, no registry or setup step for users)
-_STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '70f1ec1a3b0c00f0081836ca48ce51ae011bb6a3'}, 'cli_args': {'repo': 'cli_args', 'command': 'cli_args', 'commit': '50624e31a78ff25ea8e9c03913bd18235432a4f3'}, 'ghi': {'repo': 'gh_identity', 'command': 'ghi', 'commit': '48ddef05c292cfcc613181aad4f055adc9548e6f'}, 'markdown': {'repo': 'markdown', 'command': 'md-market', 'commit': 'c0cab5feb6ea68f1c1b5442415572e2b9ad19ad5'}, 'ascii_artist': {'repo': 'ascii_artist', 'command': 'ascii_artist', 'commit': '6a2d66193cee7b24c4b3ec07a448de63e7002e99'}, 'ontautology': {'repo': 'OnTautoLogy', 'command': 'ontautology', 'commit': '6ba117e17b9bd9bbc09766d24b5981ca21e3c890', 'extras': {'exchange': 'exchange'}}, 'onto': {'repo': 'ONTO', 'command': 'onto', 'distribution': 'onto-shared', 'commit': 'bf54b656e466621b6896bdc82d13d14f2c2800fc', 'extras': {'exchange': 'exchange'}}, 'erroroadrunner': {'repo': 'Err-o-RoadRunner', 'command': 'erroroadrunner', 'commit': '9d3b6d5a199aef15a5f34472bcb0a601a6cfa145'}, 'makimono': {'repo': 'MAKIMONO', 'command': 'makimono-portable-execution', 'commit': 'ee9660a8b7d47f4eab15441efccbd17b1b37df7e', 'routes': {'portable-execution': 'makimono-portable-execution', 'jsonl-log-archive': 'makimono-jsonl-log-archive', 'budget-compression': 'makimono-budget-compression', 'chat-ui': 'makimono-chat-ui', 'frontends': 'makimono-frontends', 'trace-probe': 'makimono-trace-probe', 'stub-front': 'makimono-stub-front', 'docker-logs': 'makimono-docker-logs', 'source': 'makimono-source'}}, 'pythdragoras': {'repo': 'PythDRagoras', 'command': 'pythdragoras', 'commit': '6c03a89bd4e6011a35f6423bb928ba1f15cc20eb'}, 'cacherecycle': {'repo': 'CaChereCyCle', 'command': 'cacherecycle', 'commit': 'ce0acaf0f981da47a9cebfc4f29171fcd60d5a3e'}, 'dragowing': {'repo': 'DRAgoWing', 'command': 'dragowing', 'commit': '41df1f6383a9248bfecc7034f5272806fd3ca221'}, 'sakanalytics': {'repo': 'SakAnalytics', 'command': 'sakanalytics', 'commit': 'eb1082563bcdc6a6bb588c12897ccec0a2b0bd65'}, 'topontology': {'repo': 'TopOntoLogy', 'command': 'topontology', 'commit': 'd6d22eeed5d462c11546b284e7ac0c1d8452cdf5'}, 'taxontoy': {'repo': 'TaxOntOy', 'command': 'taxontoy', 'commit': '2746fcc9c2af01c3c822e2bad296ecde12939142'}, 'blueprobe': {'repo': 'BlueProbe', 'command': 'blueprobe', 'commit': 'ff41bc594665e2d10203b8f3098be0834dc4d53a'}, 'evidence_gif': {'repo': 'BrowserTestKit', 'command': 'evidence-gif', 'commit': 'ad12d5dce718d82afcac89dae8a1050add2300cc'}}
+_STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '70f1ec1a3b0c00f0081836ca48ce51ae011bb6a3'}, 'cli_args': {'repo': 'cli_args', 'command': 'cli_args', 'commit': '50624e31a78ff25ea8e9c03913bd18235432a4f3'}, 'ghi': {'repo': 'gh_identity', 'command': 'ghi', 'commit': '48ddef05c292cfcc613181aad4f055adc9548e6f'}, 'markdown': {'repo': 'markdown', 'command': 'md-market', 'commit': 'c0cab5feb6ea68f1c1b5442415572e2b9ad19ad5'}, 'ascii_artist': {'repo': 'ascii_artist', 'command': 'ascii_artist', 'commit': '6a2d66193cee7b24c4b3ec07a448de63e7002e99'}, 'ontautology': {'repo': 'OnTautoLogy', 'command': 'ontautology', 'commit': '6ba117e17b9bd9bbc09766d24b5981ca21e3c890', 'extras': {'exchange': 'exchange'}}, 'onto': {'repo': 'ONTO', 'command': 'onto', 'distribution': 'onto-shared', 'commit': 'bf54b656e466621b6896bdc82d13d14f2c2800fc', 'extras': {'exchange': 'exchange'}}, 'erroroadrunner': {'repo': 'Err-o-RoadRunner', 'command': 'erroroadrunner', 'commit': '9d3b6d5a199aef15a5f34472bcb0a601a6cfa145'}, 'makimono': {'repo': 'MAKIMONO', 'command': 'makimono-portable-execution', 'commit': 'ee9660a8b7d47f4eab15441efccbd17b1b37df7e', 'routes': {'portable-execution': 'makimono-portable-execution', 'jsonl-log-archive': 'makimono-jsonl-log-archive', 'budget-compression': 'makimono-budget-compression', 'chat-ui': 'makimono-chat-ui', 'frontends': 'makimono-frontends', 'trace-probe': 'makimono-trace-probe', 'stub-front': 'makimono-stub-front', 'docker-logs': 'makimono-docker-logs', 'source': 'makimono-source'}}, 'pythdragoras': {'repo': 'PythDRagoras', 'command': 'pythdragoras', 'commit': '6c03a89bd4e6011a35f6423bb928ba1f15cc20eb'}, 'cacherecycle': {'repo': 'CaChereCyCle', 'command': 'cacherecycle', 'commit': 'ce0acaf0f981da47a9cebfc4f29171fcd60d5a3e'}, 'dragowing': {'repo': 'DRAgoWing', 'command': 'dragowing', 'commit': '41df1f6383a9248bfecc7034f5272806fd3ca221'}, 'sakanalytics': {'repo': 'SakAnalytics', 'command': 'sakanalytics', 'commit': 'eb1082563bcdc6a6bb588c12897ccec0a2b0bd65'}, 'topontology': {'repo': 'TopOntoLogy', 'command': 'topontology', 'commit': 'd6d22eeed5d462c11546b284e7ac0c1d8452cdf5'}, 'taxontoy': {'repo': 'TaxOntOy', 'command': 'taxontoy', 'commit': '2746fcc9c2af01c3c822e2bad296ecde12939142'}, 'blueprobe': {'repo': 'BlueProbe', 'command': 'blueprobe', 'commit': 'ff41bc594665e2d10203b8f3098be0834dc4d53a'}, 'evidence_gif': {'repo': 'BrowserTestKit', 'command': 'evidence-gif', 'commit': 'ad12d5dce718d82afcac89dae8a1050add2300cc'}, 'btk': {'repo': 'BrowserTestKit', 'command': 'btk', 'commit': '70b0e6cce77b58f360dcceefbc244042fd4a32e5'}}
 # END STDLIB TOOL SOURCES
 
 
@@ -962,6 +974,11 @@ def blueprobe(*args: str) -> int:
 def evidence_gif(*args: str) -> int:
     """Launch BrowserTestKit's pinned evidence-gif command."""
     return _stdlib_tool("evidence_gif", *args)
+
+
+def btk(*args: str) -> int:
+    """Launch BrowserTestKit's pinned btk command."""
+    return _stdlib_tool("btk", *args)
 
 
 # Source projects have no installed console script. Never search cwd or PATH.
