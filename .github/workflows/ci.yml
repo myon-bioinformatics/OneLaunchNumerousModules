@@ -138,10 +138,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/myon-bioinformatics
-          ref: c029f1de4e07453c6983314d9bf3f74e56a13bb3
+          ref: 5de736262a0e0bad770e297cd36879c1759eca10
           path: .olnm-live/parent
           persist-credentials: false
           sparse-checkout: |
+            /pyproject.toml
             /tools/
             /vendor/
           sparse-checkout-cone-mode: false

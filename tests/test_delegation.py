@@ -357,8 +357,9 @@ class StdlibCommands(unittest.TestCase):
         parent = self.work / "parent checkout"
         script = parent / "tools" / "vendor_fleet_plan.py"
         script.parent.mkdir(parents=True)
-        script.write_text("import json, sys, os\nprint(json.dumps({'argv':sys.argv[1:],"
-                          "'cwd':os.getcwd(),'stdin':sys.stdin.read()}))\nraise SystemExit(7)\n")
+        (parent / "pyproject.toml").write_text('[project.entry-points."olnm.checkout"]\nfleet = "tools.vendor_fleet_plan:main"\n')
+        script.write_text("def main():\n import json, sys, os\n print(json.dumps({'argv':sys.argv[1:],"
+                          "'cwd':os.getcwd(),'stdin':sys.stdin.read()}))\n return 7\n")
         env = dict(self.env, OLNM_FLEET_ROOT=str(parent))
         args = ("test", "--repos", "ONTO,MAKIMONO", "-k", "space $literal")
         result = self.cli("fleet", *args, env=env)
@@ -761,35 +762,16 @@ class TestBundledYourself(unittest.TestCase):
 
 
 class CheckoutDelegation(unittest.TestCase):
-    def test_coverage_and_checkout_argv(self):
-        import olnm
-        providers = {tool["repo"] for tool in olnm._STDLIB_TOOLS.values()}
-        providers.update(repo for repo, _ in olnm._CHECKOUT_TOOLS.values())
-        providers.update(("myon-bioinformatics", "yourself", "NagoyAction"))
-        self.assertEqual(len(providers), 29)
-        with tempfile.TemporaryDirectory(prefix="trusted repos ") as directory:
-            root = Path(directory)
-            for name, (repo, entry) in olnm._CHECKOUT_TOOLS.items():
-                with self.subTest(name=name):
-                    script = root / repo / entry
-                    script.parent.mkdir(parents=True, exist_ok=True)
-                    argv = [sys.executable, str(ROOT / "olnm.py"), name, "--", "--help", "a b", "$(exit 9)"]
-                    env = dict(os.environ, OLNM_CHECKOUTS=directory)
-                    missing = subprocess.run(argv, env=env, capture_output=True)
-                    self.assertEqual(missing.returncode, 127)
-                    script.write_text("import json, sys\nprint(json.dumps(sys.argv))\nsys.exit(7)\n")
-                    result = subprocess.run(argv, env=env, capture_output=True, text=True)
-                    self.assertEqual(result.returncode, 7, result.stderr)
-                    self.assertEqual(json.loads(result.stdout), [str(script.resolve()), *argv[4:]])
-
-
-    def test_local_console_scripts_take_precedence(self):
+    def test_uniform_provider_contract(self):
         import olnm
         commands = [(name, spec["repo"], spec["command"], [])
                     for name, spec in olnm._STDLIB_TOOLS.items()]
+        commands.extend((name, repo, name, []) for name, repo in olnm._CHECKOUT_TOOLS.items())
         commands.extend([("yourself", "yourself", "yourself", []),
                          ("nagoyaction", "NagoyAction", "nagoyaction", []),
+                         ("fleet", "myon-bioinformatics", "fleet", []),
                          ("makimono", "MAKIMONO", "makimono-source", ["source"])])
+        self.assertEqual(len({repo for _, repo, _, _ in commands}), 29)
         with tempfile.TemporaryDirectory(prefix="trusted roots ") as directory:
             env = dict(os.environ, OLNM_CHECKOUTS=directory, NAGOYACTION="missing",
                        OLNM_FLEET_ROOT="missing")
@@ -797,23 +779,25 @@ class CheckoutDelegation(unittest.TestCase):
                 root = Path(directory) / repo
                 root.mkdir(exist_ok=True)
                 project = root / "pyproject.toml"
-                project.write_text(f'[project.scripts]\n"{command}" = "provider:run"\n')
+                project.write_text(f'[project.entry-points."olnm.checkout"]\n"{command}" = "provider:run"\n')
                 (root / "provider.py").write_text(
-                    "import sys, json\ndef run():\n print(json.dumps(sys.argv))\n return 7\n")
+                    "import os,sys,json\ndef run():\n print(json.dumps([sys.argv,os.getcwd(),sys.stdin.read()]))\n return 7\n")
                 with self.subTest(name=name, command=command):
-                    result = subprocess.run([sys.executable, str(ROOT / "olnm.py"), name,
-                                             *prefix, "--help", "a b"], env=env,
+                    argv = [sys.executable, str(ROOT / "olnm.py"), name,
+                            *prefix, "--help", "a b", "$(exit 9)"]
+                    result = subprocess.run(argv, env=env, input="日本語", cwd=directory,
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode, 7, result.stderr)
-                    self.assertEqual(json.loads(result.stdout), [command, "--help", "a b"])
-            project.write_text("[project.scripts]\n")
+                    self.assertEqual(json.loads(result.stdout),
+                                     [[command, "--help", "a b", "$(exit 9)"], directory, "日本語"])
             with mock.patch.dict(os.environ, env):
+                project.write_text("[project.scripts]\nmakimono-source = \"provider:run\"\n")
                 self.assertEqual(olnm.main(["makimono", "source"]), 127)
-                self.assertEqual(olnm.main(["fleet", "targets"]), 127)
-                script = Path(directory) / "myon-bioinformatics/tools/vendor_fleet_plan.py"
-                script.parent.mkdir(parents=True)
-                script.write_text("raise SystemExit(7)\n")
-                self.assertEqual(olnm.main(["fleet", "targets"]), 7)
+                project.write_text('[project.entry-points."olnm.checkout"]\nmakimono-source = "provider:run"\n'
+                                   '[project.scripts]\nmakimono-source = "provider:other"\n')
+                self.assertEqual(olnm.main(["makimono", "source"]), 127)
+                project.write_text('[project.entry-points."olnm.checkout"]\nmakimono-source = "missing:run"\n')
+                self.assertEqual(olnm.main(["makimono", "source"]), 127)
 
 
 if __name__ == "__main__":

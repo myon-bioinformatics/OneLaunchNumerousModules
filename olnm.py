@@ -991,17 +991,17 @@ def btk(*args: str) -> int:
     return _stdlib_tool("btk", *args)
 
 
-# Source projects have no installed console script. Never search cwd or PATH.
+# Source checkout commands that do not use a pinned uv tool.
 _CHECKOUT_TOOLS = {
-    "ssis": ("SciSeqInfSuites", "ssis.py"),
-    "ffss": ("FluidFullSpeedSimulation", "ffss.py"),
-    "ironmate": ("Ironmate", "ironmate.py"),
-    "pysaiyanweboo": ("PySaiyanWeBoo", "pysaiyanweboo.py"),
-    "queryu": ("QueRyu", "queryu.py"),
-    "talkcompress": ("TalkCompress", "talkcompress.py"),
-    "aoi": ("Aoi", "aoi.py"),
-    "portfolio": ("myon-bioinformatics.github.io", "scripts/project_pages.py"),
-    "nvd_nist_known_vulns": ("nvd_nist_known_vulns", "nvd_nist_known_vulns.py"),
+    "ssis": "SciSeqInfSuites",
+    "ffss": "FluidFullSpeedSimulation",
+    "ironmate": "Ironmate",
+    "pysaiyanweboo": "PySaiyanWeBoo",
+    "queryu": "QueRyu",
+    "talkcompress": "TalkCompress",
+    "aoi": "Aoi",
+    "portfolio": "myon-bioinformatics.github.io",
+    "nvd_nist_known_vulns": "nvd_nist_known_vulns",
 }
 
 
@@ -1012,7 +1012,10 @@ root, command = sys.argv[1:3]
 sys.argv = [command, *sys.argv[3:]]
 try:
     with (pathlib.Path(root) / "pyproject.toml").open("rb") as stream:
-        entry = tomllib.load(stream)["project"]["scripts"][command]
+        project = tomllib.load(stream)["project"]
+    entry = project["entry-points"]["olnm.checkout"][command]
+    if command in project.get("scripts", {}) and project["scripts"][command] != entry:
+        raise ValueError("checkout and installed entry point differ")
     module, function = entry.split(":")
     if not all(part.isidentifier() for part in [*module.split("."), function]):
         raise ValueError(entry)
@@ -1020,10 +1023,17 @@ try:
             or pathlib.Path(root, *module.split("."), "__init__.py").is_file()):
         raise FileNotFoundError(module)
 except (OSError, KeyError, TypeError, ValueError, AttributeError) as error:
-    print(f"{root}: invalid project.scripts[{command}]: {error}", file=sys.stderr)
+    print(f"{root}: invalid olnm.checkout[{command}]: {error}", file=sys.stderr)
     sys.exit(127)
 sys.path.insert(0, root)
-target = getattr(importlib.import_module(module), function, None)
+provider = importlib.import_module(module)
+if pathlib.Path(provider.__file__).resolve() not in {
+    pathlib.Path(root, *module.split(".")).with_suffix(".py").resolve(),
+    pathlib.Path(root, *module.split("."), "__init__.py").resolve(),
+}:
+    print(f"{root}: entry point resolved outside checkout: {module}", file=sys.stderr)
+    sys.exit(127)
+target = getattr(provider, function, None)
 if not callable(target):
     print(f"{root}: missing callable {entry}", file=sys.stderr)
     sys.exit(127)
@@ -1031,39 +1041,29 @@ sys.exit(target())
 """
 
 
-def _local_provider(repo: str, command: str, args: tuple[str, ...], *, script: bool = False) -> int:
+def _run_checkout(directory: Path, command: str, args, *, offline: bool = False) -> int:
+    env = dict(os.environ, UV_OFFLINE="1") if offline else None
+    return subprocess.run([sys.executable, "-P", "-c", _CONSOLE, str(directory), command, *args], env=env).returncode
+
+
+def _local_provider(repo: str, command: str, args: tuple[str, ...]) -> int:
     root = os.environ.get("OLNM_CHECKOUTS")
     if not root:
         print(f"Set OLNM_CHECKOUTS to the trusted directory containing {repo}.", file=sys.stderr)
         return 127
     directory = Path(root).expanduser().resolve() / repo
-    if script:
-        path = directory / command
-        if not path.is_file():
-            print(f"Missing checkout entry: {path}", file=sys.stderr)
-            return 127
-        launch = ["-S", str(path)] if repo == "myon-bioinformatics" else [str(path)]
-    else:
-        launch = ["-P", "-c", _CONSOLE, str(directory), command]
-    env = None
-    if repo == "ONTO" and read_dial() <= 1:
-        env = dict(os.environ, UV_OFFLINE="1")
-    return subprocess.run([sys.executable, *launch, *args], env=env).returncode
+    return _run_checkout(directory, command, args, offline=repo == "ONTO" and read_dial() <= 1)
 
 
 def fleet(*args: str) -> int:
     """Forward to the parent's fleet planner in an explicitly trusted checkout."""
     if os.environ.get("OLNM_CHECKOUTS"):
-        return _local_provider("myon-bioinformatics", "tools/vendor_fleet_plan.py", args, script=True)
+        return _local_provider("myon-bioinformatics", "fleet", args)
     root = os.environ.get("OLNM_FLEET_ROOT")
     if not root:
         print("Set OLNM_FLEET_ROOT to the trusted myon-bioinformatics parent checkout.", file=sys.stderr)
         return 127
-    script = Path(root).expanduser().resolve() / "tools" / "vendor_fleet_plan.py"
-    if not script.is_file():
-        print("Fleet planner not found in OLNM_FLEET_ROOT.", file=sys.stderr)
-        return 127
-    return subprocess.run([sys.executable, "-S", str(script), *args]).returncode
+    return _run_checkout(Path(root).expanduser().resolve(), "fleet", args)
 
 
 def _yourself_namespace() -> dict:
@@ -1494,8 +1494,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("yourself", help="bundled environment report; accepts upstream yourself options directly"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to yourself")
     s = sp.add_parser("fleet", help="forward to parent fleet planner (OLNM_CHECKOUTS or OLNM_FLEET_ROOT)")
     s.add_argument("args", nargs=argparse.REMAINDER)
-    for name, (repo, entry) in _CHECKOUT_TOOLS.items():
-        s = sp.add_parser(name, help=f"launch {repo}/{entry} under OLNM_CHECKOUTS")
+    for name, repo in _CHECKOUT_TOOLS.items():
+        s = sp.add_parser(name, help=f"launch {repo} under OLNM_CHECKOUTS")
         s.add_argument("args", nargs=argparse.REMAINDER)
     for name in _STDLIB_TOOLS:
         s = sp.add_parser(name, help="checkout console script or pinned uv tool"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to the tool")
@@ -1528,7 +1528,7 @@ def main(argv: list[str] | None = None) -> int:
         return fleet(*_after_dashdash(argv[1:]))
     if argv and argv[0] in _CHECKOUT_TOOLS:
         if local or argv[1:] not in (["--help"], ["-h"]):
-            return _local_provider(*_CHECKOUT_TOOLS[argv[0]], tuple(_after_dashdash(argv[1:])), script=True)
+            return _local_provider(_CHECKOUT_TOOLS[argv[0]], argv[0], tuple(_after_dashdash(argv[1:])))
     if argv and argv[0] in _STDLIB_TOOLS:
         return _stdlib_tool(argv[0], *_after_dashdash(argv[1:]))
     if argv[:1] == ["hub"]:
