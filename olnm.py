@@ -969,7 +969,7 @@ _CHECKOUT_TOOLS = {
     "ssis": ("SciSeqInfSuites", "ssis.py"),
     "ffss": ("FluidFullSpeedSimulation", "ffss.py"),
     "ironmate": ("Ironmate", "ironmate.py"),
-    "pysaiyanweboo": ("PySaiyanWeBoo", "pysaiyanweboo.py"),
+    "pysaiyanweboo": ("PySaiyanWeBoo", "pswb.py"),
     "queryu": ("QueRyu", "queryu.py"),
     "talkcompress": ("TalkCompress", "talkcompress.py"),
     "aoi": ("Aoi", "aoi.py"),

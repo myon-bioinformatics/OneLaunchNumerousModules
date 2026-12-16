@@ -763,6 +763,7 @@ class TestBundledYourself(unittest.TestCase):
 class CheckoutDelegation(unittest.TestCase):
     def test_coverage_and_checkout_argv(self):
         import olnm
+        self.assertEqual(olnm._CHECKOUT_TOOLS["pysaiyanweboo"], ("PySaiyanWeBoo", "pswb.py"))
         providers = {tool["repo"] for tool in olnm._STDLIB_TOOLS.values()}
         providers.update(repo for repo, _ in olnm._CHECKOUT_TOOLS.values())
         providers.update(("myon-bioinformatics", "yourself", "NagoyAction"))
