@@ -842,7 +842,7 @@ def mise(*args: str) -> int:
 
 
 # BEGIN STDLIB TOOL SOURCES (reviewed commits, no registry or setup step for users)
-_STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '70f1ec1a3b0c00f0081836ca48ce51ae011bb6a3'}, 'cli_args': {'repo': 'cli_args', 'command': 'cli_args', 'commit': '50624e31a78ff25ea8e9c03913bd18235432a4f3'}, 'ghi': {'repo': 'gh_identity', 'command': 'ghi', 'commit': '48ddef05c292cfcc613181aad4f055adc9548e6f'}, 'markdown': {'repo': 'markdown', 'command': 'md-market', 'commit': 'c0cab5feb6ea68f1c1b5442415572e2b9ad19ad5'}, 'ascii_artist': {'repo': 'ascii_artist', 'command': 'ascii_artist', 'commit': '6a2d66193cee7b24c4b3ec07a448de63e7002e99'}, 'ontautology': {'repo': 'OnTautoLogy', 'command': 'ontautology', 'commit': '6ba117e17b9bd9bbc09766d24b5981ca21e3c890', 'extras': {'exchange': 'exchange'}}, 'onto': {'repo': 'ONTO', 'command': 'onto', 'distribution': 'onto-shared', 'commit': 'f015a8d6451e7b793f3717186e817fbf334253fd', 'extras': {'exchange': 'exchange'}}, 'erroroadrunner': {'repo': 'Err-o-RoadRunner', 'command': 'erroroadrunner', 'commit': '9d3b6d5a199aef15a5f34472bcb0a601a6cfa145'}, 'makimono': {'repo': 'MAKIMONO', 'command': 'makimono-portable-execution', 'commit': 'ee9660a8b7d47f4eab15441efccbd17b1b37df7e', 'routes': {'portable-execution': 'makimono-portable-execution', 'jsonl-log-archive': 'makimono-jsonl-log-archive', 'budget-compression': 'makimono-budget-compression', 'chat-ui': 'makimono-chat-ui', 'frontends': 'makimono-frontends', 'trace-probe': 'makimono-trace-probe', 'stub-front': 'makimono-stub-front', 'docker-logs': 'makimono-docker-logs', 'source': 'makimono-source'}}, 'pythdragoras': {'repo': 'PythDRagoras', 'command': 'pythdragoras', 'commit': '6c03a89bd4e6011a35f6423bb928ba1f15cc20eb'}, 'cacherecycle': {'repo': 'CaChereCyCle', 'command': 'cacherecycle', 'commit': 'ce0acaf0f981da47a9cebfc4f29171fcd60d5a3e'}}
+_STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '70f1ec1a3b0c00f0081836ca48ce51ae011bb6a3'}, 'cli_args': {'repo': 'cli_args', 'command': 'cli_args', 'commit': '50624e31a78ff25ea8e9c03913bd18235432a4f3'}, 'ghi': {'repo': 'gh_identity', 'command': 'ghi', 'commit': '48ddef05c292cfcc613181aad4f055adc9548e6f'}, 'markdown': {'repo': 'markdown', 'command': 'md-market', 'commit': 'c0cab5feb6ea68f1c1b5442415572e2b9ad19ad5'}, 'ascii_artist': {'repo': 'ascii_artist', 'command': 'ascii_artist', 'commit': '6a2d66193cee7b24c4b3ec07a448de63e7002e99'}, 'ontautology': {'repo': 'OnTautoLogy', 'command': 'ontautology', 'commit': '6ba117e17b9bd9bbc09766d24b5981ca21e3c890', 'extras': {'exchange': 'exchange'}}, 'onto': {'repo': 'ONTO', 'command': 'onto', 'distribution': 'onto-shared', 'commit': 'bf54b656e466621b6896bdc82d13d14f2c2800fc', 'extras': {'exchange': 'exchange'}}, 'erroroadrunner': {'repo': 'Err-o-RoadRunner', 'command': 'erroroadrunner', 'commit': '9d3b6d5a199aef15a5f34472bcb0a601a6cfa145'}, 'makimono': {'repo': 'MAKIMONO', 'command': 'makimono-portable-execution', 'commit': 'ee9660a8b7d47f4eab15441efccbd17b1b37df7e', 'routes': {'portable-execution': 'makimono-portable-execution', 'jsonl-log-archive': 'makimono-jsonl-log-archive', 'budget-compression': 'makimono-budget-compression', 'chat-ui': 'makimono-chat-ui', 'frontends': 'makimono-frontends', 'trace-probe': 'makimono-trace-probe', 'stub-front': 'makimono-stub-front', 'docker-logs': 'makimono-docker-logs', 'source': 'makimono-source'}}, 'pythdragoras': {'repo': 'PythDRagoras', 'command': 'pythdragoras', 'commit': '6c03a89bd4e6011a35f6423bb928ba1f15cc20eb'}, 'cacherecycle': {'repo': 'CaChereCyCle', 'command': 'cacherecycle', 'commit': 'ce0acaf0f981da47a9cebfc4f29171fcd60d5a3e'}}
 # END STDLIB TOOL SOURCES
 
 
@@ -1036,7 +1036,7 @@ def calc(expression: str) -> int | float:
     return visit(tree.body)
 
 
-def _completion(words: list[str]) -> list[str]:
+def _completion(words: list[str], *, parser: argparse.ArgumentParser | None = None) -> list[str]:
     """Pure completion: no filesystem scans, service calls or execution."""
     command, *tokens = words or ["olnm", ""]
     if not tokens:
@@ -1056,7 +1056,9 @@ def _completion(words: list[str]) -> list[str]:
         pool = _sections() if command == "olnm_offline" else names()
         return sorted(n for n in pool if n.startswith(prefix))
     tokens = ({"hubdial": ["hub"], "olnm_dial": ["dial"]}.get(command, []) + tokens)
-    parser, path, index, pending = build_parser(), [], 0, None
+    if parser is None:
+        parser = build_parser()
+    path, index, pending = [], 0, None
     for token in tokens[:-1]:
         if pending is not None:
             pending = None
@@ -1101,7 +1103,10 @@ def _completion(words: list[str]) -> list[str]:
 
 def complete(*words: str) -> list[str]:
     """Print candidates for shell words including command name and current (possibly empty) word."""
-    candidates = _completion(list(words))
+    return _print_candidates(_completion(list(words)))
+
+
+def _print_candidates(candidates: list[str]) -> list[str]:
     if candidates:
         print("\n".join(candidates))
     return candidates
@@ -1402,7 +1407,8 @@ def main(argv: list[str] | None = None) -> int:
             offset = 2
         if len(argv) > offset and argv[offset] not in {"--", "--help", "-h"}:
             argv.insert(offset, "--")
-    a = build_parser().parse_args(argv)
+    parser = build_parser()
+    a = parser.parse_args(argv)
     match a.cmd:
         case "init": init(a.shell)
         case "ls":
@@ -1415,7 +1421,7 @@ def main(argv: list[str] | None = None) -> int:
         case "net": net()
         case "doctor": doctor()
         case "sysinfo": print(_sysinfo())
-        case "complete": complete(*_after_dashdash(a.words))
+        case "complete": _print_candidates(_completion(_after_dashdash(a.words), parser=parser))
         case "tools": tools(a.name)
         case "mise": return mise(*_after_dashdash(a.args))
         case "calc":
