@@ -334,31 +334,19 @@ olnm aoi
 ```
 
 この設定は固定 SHA、同梱の yourself コマンド、NAGOYACTION、OLNM_FLEET_ROOT より優先する。
-17 ツールと NagoyAction・yourself は各 pyproject.toml の `[project.scripts]` から
-呼び出し先を読み、親の fleet は `myon-bioinformatics/tools/vendor_fleet_plan.py`、
-残り 9 件は下表の入口を使う。設定中は OLNM が uv や別の版へ自動で切り替えることはない。
-提供元自身の依存関係や通信条件は変わらない。TopOntoLogy には同じ親の下の ONTO と
-OnTautoLogy が必要。Aoi は引数なしで環境設定を表示する。
+全29件の提供元が各 pyproject.toml の同じエントリポイントグループで起動先を宣言する。
+
+```toml
+[project.entry-points."olnm.checkout"]
+ssis = "ssis:main"
+```
+
+OLNMはグループから対象の関数を読み、別プロセスで実行する。
+`project.scripts` はインストール用で、存在する同名コマンドの関数は一致させる。
+ソース専用リポジトリはパッケージ化不要。エントリポイントがない、または一致しない場合は 127。
+設定中は別の版・uvへの暗黙の切り替えを行わない。各提供元の依存と通信条件は変わらない。
+TopOntoLogyには同じ親の下のONTOとOnTautoLogyが必要。Aoiは引数なしで環境設定を表示する。
 `unset OLNM_CHECKOUTS` で通常の起動方法に戻る。
-
-### ソースファイルから起動する入口
-
-例として `OLNM_CHECKOUTS=/work/repos olnm ssis --help` は
-`/work/repos/SciSeqInfSuites/ssis.py` を現在の Python で実行する。
-取得・導入は行わず、各 checkout の版と実行環境を使う。作業ディレクトリは維持する。
-未設定時の --help は OLNM の説明のみ。入口がなければ実行は 127 で終了する。
-
-| olnm コマンド | checkout 内の入口 |
-|---|---|
-| `ssis` | `SciSeqInfSuites/ssis.py` |
-| `ffss` | `FluidFullSpeedSimulation/ffss.py` |
-| `ironmate` | `Ironmate/ironmate.py` |
-| `pysaiyanweboo` | `PySaiyanWeBoo/pysaiyanweboo.py` |
-| `queryu` | `QueRyu/queryu.py` |
-| `talkcompress` | `TalkCompress/talkcompress.py` |
-| `aoi` | `Aoi/aoi.py` |
-| `portfolio` | `myon-bioinformatics.github.io/scripts/project_pages.py` |
-| `nvd_nist_known_vulns` | `nvd_nist_known_vulns/nvd_nist_known_vulns.py` |
 
 ### 命題・キャッシュ・クロスランタイムと横断計画
 
@@ -1426,7 +1414,7 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 | `blueprobe(*args: str) -> int` | `raise SystemExit(olnm.blueprobe("--help"))` | BlueProbe | 固定 SHA の `blueprobe` へ委譲。 |
 | `evidence_gif(*args: str) -> int` | `raise SystemExit(olnm.evidence_gif("--help"))` | BrowserTestKit | 固定 SHA の `evidence-gif` へ委譲。 |
 | `btk(*args: str) -> int` | `raise SystemExit(olnm.btk("--help"))` | BrowserTestKit | 固定 SHA の `btk` へ委譲。 |
-| `fleet(*args: str) -> int` | `raise SystemExit(olnm.fleet("--help"))` | 親の横断計画 | OLNM_FLEET_ROOT の既存ツールへ委譲。 |
+| `fleet(*args: str) -> int` | `raise SystemExit(olnm.fleet("--help"))` | 親の横断計画 | 親の共通チェックアウト入口へ委譲。 |
 | `yourself(*args: str) -> int` | `raise SystemExit(olnm.yourself("--minimal", "--format", "json"))` | yourself サブコマンドを使う | 登録・ダウンロード不要の同梱版 main(argv)。戻り値は終了コード。 |
 | `sections() -> list[str]` | `olnm.sections()` | `sections` | Section names in file order. |
 <!-- python-api:end -->
