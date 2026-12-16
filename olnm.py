@@ -135,6 +135,18 @@ makimono() { python3 "$OLNM_PY" makimono "$@"; }
 pythdragoras() { python3 "$OLNM_PY" pythdragoras "$@"; }
 # 📦 cacherecycle: verified byte cache and archives via pinned CCCC
 cacherecycle() { python3 "$OLNM_PY" cacherecycle "$@"; }
+# 📦 evidence_gif: launch BrowserTestKit via pinned evidence-gif
+evidence_gif() { python3 "$OLNM_PY" evidence_gif "$@"; }
+# 📦 blueprobe: launch BlueProbe via pinned blueprobe
+blueprobe() { python3 "$OLNM_PY" blueprobe "$@"; }
+# 📦 taxontoy: launch TaxOntOy via pinned taxontoy
+taxontoy() { python3 "$OLNM_PY" taxontoy "$@"; }
+# 📦 topontology: launch TopOntoLogy via pinned topontology
+topontology() { python3 "$OLNM_PY" topontology "$@"; }
+# 📦 sakanalytics: launch SakAnalytics via pinned sakanalytics
+sakanalytics() { python3 "$OLNM_PY" sakanalytics "$@"; }
+# 📦 dragowing: launch DRAgoWing via pinned dragowing
+dragowing() { python3 "$OLNM_PY" dragowing "$@"; }
 # 📦 fleet: parent repository fleet plan via an explicit trusted checkout
 fleet() { python3 "$OLNM_PY" fleet "$@"; }
 # 📥 pyimp: check if module is importable and where (pyimp numpy)
@@ -842,7 +854,7 @@ def mise(*args: str) -> int:
 
 
 # BEGIN STDLIB TOOL SOURCES (reviewed commits, no registry or setup step for users)
-_STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '70f1ec1a3b0c00f0081836ca48ce51ae011bb6a3'}, 'cli_args': {'repo': 'cli_args', 'command': 'cli_args', 'commit': '50624e31a78ff25ea8e9c03913bd18235432a4f3'}, 'ghi': {'repo': 'gh_identity', 'command': 'ghi', 'commit': '48ddef05c292cfcc613181aad4f055adc9548e6f'}, 'markdown': {'repo': 'markdown', 'command': 'md-market', 'commit': 'c0cab5feb6ea68f1c1b5442415572e2b9ad19ad5'}, 'ascii_artist': {'repo': 'ascii_artist', 'command': 'ascii_artist', 'commit': '6a2d66193cee7b24c4b3ec07a448de63e7002e99'}, 'ontautology': {'repo': 'OnTautoLogy', 'command': 'ontautology', 'commit': '6ba117e17b9bd9bbc09766d24b5981ca21e3c890', 'extras': {'exchange': 'exchange'}}, 'onto': {'repo': 'ONTO', 'command': 'onto', 'distribution': 'onto-shared', 'commit': 'bf54b656e466621b6896bdc82d13d14f2c2800fc', 'extras': {'exchange': 'exchange'}}, 'erroroadrunner': {'repo': 'Err-o-RoadRunner', 'command': 'erroroadrunner', 'commit': '9d3b6d5a199aef15a5f34472bcb0a601a6cfa145'}, 'makimono': {'repo': 'MAKIMONO', 'command': 'makimono-portable-execution', 'commit': 'ee9660a8b7d47f4eab15441efccbd17b1b37df7e', 'routes': {'portable-execution': 'makimono-portable-execution', 'jsonl-log-archive': 'makimono-jsonl-log-archive', 'budget-compression': 'makimono-budget-compression', 'chat-ui': 'makimono-chat-ui', 'frontends': 'makimono-frontends', 'trace-probe': 'makimono-trace-probe', 'stub-front': 'makimono-stub-front', 'docker-logs': 'makimono-docker-logs', 'source': 'makimono-source'}}, 'pythdragoras': {'repo': 'PythDRagoras', 'command': 'pythdragoras', 'commit': '6c03a89bd4e6011a35f6423bb928ba1f15cc20eb'}, 'cacherecycle': {'repo': 'CaChereCyCle', 'command': 'cacherecycle', 'commit': 'ce0acaf0f981da47a9cebfc4f29171fcd60d5a3e'}}
+_STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '70f1ec1a3b0c00f0081836ca48ce51ae011bb6a3'}, 'cli_args': {'repo': 'cli_args', 'command': 'cli_args', 'commit': '50624e31a78ff25ea8e9c03913bd18235432a4f3'}, 'ghi': {'repo': 'gh_identity', 'command': 'ghi', 'commit': '48ddef05c292cfcc613181aad4f055adc9548e6f'}, 'markdown': {'repo': 'markdown', 'command': 'md-market', 'commit': 'c0cab5feb6ea68f1c1b5442415572e2b9ad19ad5'}, 'ascii_artist': {'repo': 'ascii_artist', 'command': 'ascii_artist', 'commit': '6a2d66193cee7b24c4b3ec07a448de63e7002e99'}, 'ontautology': {'repo': 'OnTautoLogy', 'command': 'ontautology', 'commit': '6ba117e17b9bd9bbc09766d24b5981ca21e3c890', 'extras': {'exchange': 'exchange'}}, 'onto': {'repo': 'ONTO', 'command': 'onto', 'distribution': 'onto-shared', 'commit': 'bf54b656e466621b6896bdc82d13d14f2c2800fc', 'extras': {'exchange': 'exchange'}}, 'erroroadrunner': {'repo': 'Err-o-RoadRunner', 'command': 'erroroadrunner', 'commit': '9d3b6d5a199aef15a5f34472bcb0a601a6cfa145'}, 'makimono': {'repo': 'MAKIMONO', 'command': 'makimono-portable-execution', 'commit': 'ee9660a8b7d47f4eab15441efccbd17b1b37df7e', 'routes': {'portable-execution': 'makimono-portable-execution', 'jsonl-log-archive': 'makimono-jsonl-log-archive', 'budget-compression': 'makimono-budget-compression', 'chat-ui': 'makimono-chat-ui', 'frontends': 'makimono-frontends', 'trace-probe': 'makimono-trace-probe', 'stub-front': 'makimono-stub-front', 'docker-logs': 'makimono-docker-logs', 'source': 'makimono-source'}}, 'pythdragoras': {'repo': 'PythDRagoras', 'command': 'pythdragoras', 'commit': '6c03a89bd4e6011a35f6423bb928ba1f15cc20eb'}, 'cacherecycle': {'repo': 'CaChereCyCle', 'command': 'cacherecycle', 'commit': 'ce0acaf0f981da47a9cebfc4f29171fcd60d5a3e'}, 'dragowing': {'repo': 'DRAgoWing', 'command': 'dragowing', 'commit': '41df1f6383a9248bfecc7034f5272806fd3ca221'}, 'sakanalytics': {'repo': 'SakAnalytics', 'command': 'sakanalytics', 'commit': 'eb1082563bcdc6a6bb588c12897ccec0a2b0bd65'}, 'topontology': {'repo': 'TopOntoLogy', 'command': 'topontology', 'commit': 'd6d22eeed5d462c11546b284e7ac0c1d8452cdf5'}, 'taxontoy': {'repo': 'TaxOntOy', 'command': 'taxontoy', 'commit': '2746fcc9c2af01c3c822e2bad296ecde12939142'}, 'blueprobe': {'repo': 'BlueProbe', 'command': 'blueprobe', 'commit': 'ff41bc594665e2d10203b8f3098be0834dc4d53a'}, 'evidence_gif': {'repo': 'BrowserTestKit', 'command': 'evidence-gif', 'commit': 'ad12d5dce718d82afcac89dae8a1050add2300cc'}}
 # END STDLIB TOOL SOURCES
 
 
@@ -916,6 +928,63 @@ def pythdragoras(*args: str) -> int:
 def cacherecycle(*args: str) -> int:
     """Delegate to CaChereCyCle's existing fixed-SHA CLI."""
     return _stdlib_tool("cacherecycle", *args)
+
+
+def dragowing(*args: str) -> int:
+    """Launch DRAgoWing's pinned dragowing command."""
+    return _stdlib_tool("dragowing", *args)
+
+
+def sakanalytics(*args: str) -> int:
+    """Launch SakAnalytics's pinned sakanalytics command."""
+    return _stdlib_tool("sakanalytics", *args)
+
+
+def topontology(*args: str) -> int:
+    """Launch TopOntoLogy's pinned topontology command."""
+    return _stdlib_tool("topontology", *args)
+
+
+def taxontoy(*args: str) -> int:
+    """Launch TaxOntOy's pinned taxontoy command."""
+    return _stdlib_tool("taxontoy", *args)
+
+
+def blueprobe(*args: str) -> int:
+    """Launch BlueProbe's pinned blueprobe command."""
+    return _stdlib_tool("blueprobe", *args)
+
+
+def evidence_gif(*args: str) -> int:
+    """Launch BrowserTestKit's pinned evidence-gif command."""
+    return _stdlib_tool("evidence_gif", *args)
+
+
+# Source projects have no installed console script. Never search cwd or PATH.
+_CHECKOUT_TOOLS = {
+    "ssis": ("SciSeqInfSuites", "ssis.py"),
+    "ffss": ("FluidFullSpeedSimulation", "ffss.py"),
+    "ironmate": ("Ironmate", "ironmate.py"),
+    "pysaiyanweboo": ("PySaiyanWeBoo", "pysaiyanweboo.py"),
+    "queryu": ("QueRyu", "queryu.py"),
+    "talkcompress": ("TalkCompress", "talkcompress.py"),
+    "aoi": ("Aoi", "aoi.py"),
+    "portfolio": ("myon-bioinformatics.github.io", "scripts/project_pages.py"),
+    "nvd_nist_known_vulns": ("nvd_nist_known_vulns", "nvd_nist_known_vulns.py"),
+}
+
+
+def _checkout_tool(name: str, *args: str) -> int:
+    root = os.environ.get("OLNM_CHECKOUTS")
+    repo, entry = _CHECKOUT_TOOLS[name]
+    if not root:
+        print(f"Set OLNM_CHECKOUTS to the trusted directory containing {repo}.", file=sys.stderr)
+        return 127
+    path = Path(root).expanduser().resolve() / repo / entry
+    if not path.is_file():
+        print(f"Missing checkout entry: {path}", file=sys.stderr)
+        return 127
+    return subprocess.run([sys.executable, str(path), *args]).returncode
 
 
 def fleet(*args: str) -> int:
@@ -1357,6 +1426,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("yourself", help="bundled environment report; accepts upstream yourself options directly"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to yourself")
     s = sp.add_parser("fleet", help="forward to parent fleet planner (set OLNM_FLEET_ROOT)")
     s.add_argument("args", nargs=argparse.REMAINDER)
+    for name, (repo, entry) in _CHECKOUT_TOOLS.items():
+        s = sp.add_parser(name, help=f"launch {repo}/{entry} under OLNM_CHECKOUTS")
+        s.add_argument("args", nargs=argparse.REMAINDER)
     for name in _STDLIB_TOOLS:
         s = sp.add_parser(name, help="default stdlib-only command via uv's pinned tool cache"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to the tool")
     s = sp.add_parser("dial", help="🎛️ show / set: offline · local · mirror · github (0-3 also work)")
@@ -1385,6 +1457,9 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["fleet"] and (argv[1:] not in (["-h"], ["--help"]) or os.environ.get("OLNM_FLEET_ROOT")):
         return fleet(*_after_dashdash(argv[1:]))
+    if argv and argv[0] in _CHECKOUT_TOOLS:
+        if os.environ.get("OLNM_CHECKOUTS") or argv[1:] not in (["--help"], ["-h"]):
+            return _checkout_tool(argv[0], *_after_dashdash(argv[1:]))
     if argv and argv[0] in _STDLIB_TOOLS:
         return _stdlib_tool(argv[0], *_after_dashdash(argv[1:]))
     if argv[:1] == ["hub"]:
