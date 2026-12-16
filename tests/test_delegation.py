@@ -783,5 +783,38 @@ class CheckoutDelegation(unittest.TestCase):
                     self.assertEqual(json.loads(result.stdout), [str(script.resolve()), *argv[4:]])
 
 
+    def test_local_console_scripts_take_precedence(self):
+        import olnm
+        commands = [(name, spec["repo"], spec["command"], [])
+                    for name, spec in olnm._STDLIB_TOOLS.items()]
+        commands.extend([("yourself", "yourself", "yourself", []),
+                         ("nagoyaction", "NagoyAction", "nagoyaction", []),
+                         ("makimono", "MAKIMONO", "makimono-source", ["source"])])
+        with tempfile.TemporaryDirectory(prefix="trusted roots ") as directory:
+            env = dict(os.environ, OLNM_CHECKOUTS=directory, NAGOYACTION="missing",
+                       OLNM_FLEET_ROOT="missing")
+            for name, repo, command, prefix in commands:
+                root = Path(directory) / repo
+                root.mkdir(exist_ok=True)
+                project = root / "pyproject.toml"
+                project.write_text(f'[project.scripts]\n"{command}" = "provider:run"\n')
+                (root / "provider.py").write_text(
+                    "import sys, json\ndef run():\n print(json.dumps(sys.argv))\n return 7\n")
+                with self.subTest(name=name, command=command):
+                    result = subprocess.run([sys.executable, str(ROOT / "olnm.py"), name,
+                                             *prefix, "--help", "a b"], env=env,
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 7, result.stderr)
+                    self.assertEqual(json.loads(result.stdout), [command, "--help", "a b"])
+            project.write_text("[project.scripts]\n")
+            with mock.patch.dict(os.environ, env):
+                self.assertEqual(olnm.main(["makimono", "source"]), 127)
+                self.assertEqual(olnm.main(["fleet", "targets"]), 127)
+                script = Path(directory) / "myon-bioinformatics/tools/vendor_fleet_plan.py"
+                script.parent.mkdir(parents=True)
+                script.write_text("raise SystemExit(7)\n")
+                self.assertEqual(olnm.main(["fleet", "targets"]), 7)
+
+
 if __name__ == "__main__":
     unittest.main()

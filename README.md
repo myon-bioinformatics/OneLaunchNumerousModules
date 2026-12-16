@@ -318,9 +318,30 @@ olnmを介さず常用コマンドとして登録したい場合は、各リポ�
 別プロジェクトからimportする場合は `uv add /絶対パス/リポジトリ` を使う。
 設定は build-system・既存モジュール・console script を中心とした最小限とし、実行時依存は増やさない。
 
-## ローカルの提供元を直接呼ぶ
+## 29 リポジトリを同じ方法で呼ぶ
 
-信頼する各 checkout を並べたディレクトリを `OLNM_CHECKOUTS` に指定する。
+`OLNM_CHECKOUTS` に信頼するリポジトリ群の親ディレクトリを指定し、
+`olnm コマンド [引数...]` で呼ぶ。必要な提供元とその依存先だけを用意すればよい。
+
+```sh
+export OLNM_CHECKOUTS=/work/repos
+olnm dragowing --help
+olnm makimono source --help
+olnm ssis --help
+olnm fleet targets --checkouts "$OLNM_CHECKOUTS"
+olnm aoi
+```
+
+この設定は固定 SHA、同梱の yourself コマンド、NAGOYACTION、OLNM_FLEET_ROOT より優先する。
+17 ツールと NagoyAction・yourself は各 pyproject.toml の `[project.scripts]` から
+呼び出し先を読み、親の fleet は `myon-bioinformatics/tools/vendor_fleet_plan.py`、
+残り 9 件は下表の入口を使う。設定中は OLNM が uv や別の版へ自動で切り替えることはない。
+提供元自身の依存関係や通信条件は変わらない。TopOntoLogy には同じ親の下の ONTO と
+OnTautoLogy が必要。Aoi は引数なしで環境設定を表示する。
+`unset OLNM_CHECKOUTS` で通常の起動方法に戻る。
+
+### ソースファイルから起動する入口
+
 例として `OLNM_CHECKOUTS=/work/repos olnm ssis --help` は
 `/work/repos/SciSeqInfSuites/ssis.py` を現在の Python で実行する。
 取得・導入は行わず、各 checkout の版と実行環境を使う。作業ディレクトリは維持する。

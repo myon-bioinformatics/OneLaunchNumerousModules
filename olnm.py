@@ -747,7 +747,7 @@ def dial(level: int | str | None = None) -> int:
     except ValueError as error:
         raise SystemExit(f"❌ {error}") from None
     if FORGE_STATE.exists():  # origins follow the dial: never change it without moving them
-        if not _nagoyaction():
+        if not os.environ.get("OLNM_CHECKOUTS") and not _nagoyaction():
             print(f"❌ dial unchanged: the local forge in {FORGE_STATE.parent} moves its origins with the dial", file=sys.stderr)
         code = _forge("dial", str(level))
         if code:
@@ -780,6 +780,8 @@ def _nagoyaction() -> list[str] | None:
 
 def _nagoya(command: str, *args: str) -> int:
     """Forward to the existing NagoyAction executable with inherited stdio, cwd and exit status."""
+    if os.environ.get("OLNM_CHECKOUTS"):
+        return _local_provider("NagoyAction", "nagoyaction", args if command == "nagoyaction" else (command, *args))
     if not (cmd := _nagoyaction()):
         print(_NAGOYA_HINT[command], file=sys.stderr)
         return 127
@@ -859,19 +861,21 @@ _STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '70
 
 
 def _stdlib_tool(name: str, *args: str) -> int:
+    tool = _STDLIB_TOOLS[name]
+    command = tool["command"]
+    if args and args[0] in tool.get("routes", {}):
+        command = tool["routes"][args[0]]
+        args = args[1:]
+    if os.environ.get("OLNM_CHECKOUTS"):
+        return _local_provider(tool["repo"], command, args)
     if (executable := _which_or_guide("uv")) is None:
         return 127
-    tool = _STDLIB_TOOLS[name]
     source = f"git+https://github.com/myon-bioinformatics/{tool['repo']}.git@{tool['commit']}"
     if extra := tool.get("extras", {}).get(args[0] if args else ""):  # e.g. ontautology exchange → ontautology[exchange]
         source = f"{tool.get('distribution', tool['command'])}[{extra}] @ {source}"
     offline = ["--offline"] if read_dial() <= 1 else []
     # A nested uv invocation also needs the offline restriction.
     env = dict(os.environ, UV_OFFLINE="1") if offline and name == "onto" else None
-    command = tool["command"]
-    if args and args[0] in tool.get("routes", {}):
-        command = tool["routes"][args[0]]
-        args = args[1:]
     return subprocess.run([executable, *offline, "tool", "run", "--from", source, command, *args], env=env).returncode
 
 
@@ -974,21 +978,56 @@ _CHECKOUT_TOOLS = {
 }
 
 
-def _checkout_tool(name: str, *args: str) -> int:
+# Resolve the provider's console script in the child, never import it into OLNM.
+_CONSOLE = """
+import importlib, pathlib, sys, tomllib
+root, command = sys.argv[1:3]
+sys.argv = [command, *sys.argv[3:]]
+try:
+    with (pathlib.Path(root) / "pyproject.toml").open("rb") as stream:
+        entry = tomllib.load(stream)["project"]["scripts"][command]
+    module, function = entry.split(":")
+    if not all(part.isidentifier() for part in [*module.split("."), function]):
+        raise ValueError(entry)
+    if not (pathlib.Path(root, *module.split(".")).with_suffix(".py").is_file()
+            or pathlib.Path(root, *module.split("."), "__init__.py").is_file()):
+        raise FileNotFoundError(module)
+except (OSError, KeyError, TypeError, ValueError, AttributeError) as error:
+    print(f"{root}: invalid project.scripts[{command}]: {error}", file=sys.stderr)
+    sys.exit(127)
+sys.path.insert(0, root)
+target = getattr(importlib.import_module(module), function, None)
+if not callable(target):
+    print(f"{root}: missing callable {entry}", file=sys.stderr)
+    sys.exit(127)
+sys.exit(target())
+"""
+
+
+def _local_provider(repo: str, command: str, args: tuple[str, ...], *, script: bool = False) -> int:
     root = os.environ.get("OLNM_CHECKOUTS")
-    repo, entry = _CHECKOUT_TOOLS[name]
     if not root:
         print(f"Set OLNM_CHECKOUTS to the trusted directory containing {repo}.", file=sys.stderr)
         return 127
-    path = Path(root).expanduser().resolve() / repo / entry
-    if not path.is_file():
-        print(f"Missing checkout entry: {path}", file=sys.stderr)
-        return 127
-    return subprocess.run([sys.executable, str(path), *args]).returncode
+    directory = Path(root).expanduser().resolve() / repo
+    if script:
+        path = directory / command
+        if not path.is_file():
+            print(f"Missing checkout entry: {path}", file=sys.stderr)
+            return 127
+        launch = ["-S", str(path)] if repo == "myon-bioinformatics" else [str(path)]
+    else:
+        launch = ["-P", "-c", _CONSOLE, str(directory), command]
+    env = None
+    if repo == "ONTO" and read_dial() <= 1:
+        env = dict(os.environ, UV_OFFLINE="1")
+    return subprocess.run([sys.executable, *launch, *args], env=env).returncode
 
 
 def fleet(*args: str) -> int:
     """Forward to the parent's fleet planner in an explicitly trusted checkout."""
+    if os.environ.get("OLNM_CHECKOUTS"):
+        return _local_provider("myon-bioinformatics", "tools/vendor_fleet_plan.py", args, script=True)
     root = os.environ.get("OLNM_FLEET_ROOT")
     if not root:
         print("Set OLNM_FLEET_ROOT to the trusted myon-bioinformatics parent checkout.", file=sys.stderr)
@@ -1027,7 +1066,9 @@ def _sysinfo() -> str:
 
 
 def yourself(*args: str) -> int:
-    """Run the bundled yourself main(argv); standard library only, no registration or download."""
+    """Run yourself from the selected checkout or the standalone bundle."""
+    if os.environ.get("OLNM_CHECKOUTS"):
+        return _local_provider("yourself", "yourself", args)
     try:
         return _yourself_namespace()["main"](list(args))
     except SystemExit as error:
@@ -1424,13 +1465,13 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("tools", help="optional uv/mise/Node/Bun/Go/Rust setup and project-local usage (no installation)"); s.add_argument("name", nargs="?", choices=["uv", "mise", "node", "npm", "npx", "bun", "bunx", "go", "rust", "rustc", "cargo", "rustup"],help="🧰 one runtime (default: all)")
     s = sp.add_parser("mise", help="forward arguments to mise (exec can auto-install; use --help for olnm wrapper help)"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to mise")
     s = sp.add_parser("yourself", help="bundled environment report; accepts upstream yourself options directly"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to yourself")
-    s = sp.add_parser("fleet", help="forward to parent fleet planner (set OLNM_FLEET_ROOT)")
+    s = sp.add_parser("fleet", help="forward to parent fleet planner (OLNM_CHECKOUTS or OLNM_FLEET_ROOT)")
     s.add_argument("args", nargs=argparse.REMAINDER)
     for name, (repo, entry) in _CHECKOUT_TOOLS.items():
         s = sp.add_parser(name, help=f"launch {repo}/{entry} under OLNM_CHECKOUTS")
         s.add_argument("args", nargs=argparse.REMAINDER)
     for name in _STDLIB_TOOLS:
-        s = sp.add_parser(name, help="default stdlib-only command via uv's pinned tool cache"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to the tool")
+        s = sp.add_parser(name, help="checkout console script or pinned uv tool"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to the tool")
     s = sp.add_parser("dial", help="🎛️ show / set: offline · local · mirror · github (0-3 also work)")
     s.add_argument("level", nargs="?", choices=[*DIAL_NAMES, *map(str, DIALS)], metavar="level", help="offline | local | mirror | github (0-3 also work); omit to show")
     s = sp.add_parser("run", help="▶️ run one one-liner in bash"); s.add_argument("name",help="🏷️ one-liner name"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to the one-liner")
@@ -1455,21 +1496,22 @@ def _after_dashdash(args: list[str]) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv[:1] == ["fleet"] and (argv[1:] not in (["-h"], ["--help"]) or os.environ.get("OLNM_FLEET_ROOT")):
+    local = bool(os.environ.get("OLNM_CHECKOUTS"))
+    if argv[:1] == ["fleet"] and (local or argv[1:] not in (["-h"], ["--help"]) or os.environ.get("OLNM_FLEET_ROOT")):
         return fleet(*_after_dashdash(argv[1:]))
     if argv and argv[0] in _CHECKOUT_TOOLS:
-        if os.environ.get("OLNM_CHECKOUTS") or argv[1:] not in (["--help"], ["-h"]):
-            return _checkout_tool(argv[0], *_after_dashdash(argv[1:]))
+        if local or argv[1:] not in (["--help"], ["-h"]):
+            return _local_provider(*_CHECKOUT_TOOLS[argv[0]], tuple(_after_dashdash(argv[1:])), script=True)
     if argv and argv[0] in _STDLIB_TOOLS:
         return _stdlib_tool(argv[0], *_after_dashdash(argv[1:]))
     if argv[:1] == ["hub"]:
         sub = argv[1] if len(argv) > 1 else ""
         # NagoyAction parses the rest (help, typos, exit codes). olnm keeps: unknown SUB hints, and --help before it is installed.
-        if (not sub or sub.startswith("-") or sub in HUB_SUBS) and (sub not in ("-h", "--help") or _nagoyaction()):
+        if (not sub or sub.startswith("-") or sub in HUB_SUBS) and (sub not in ("-h", "--help") or local or _nagoyaction()):
             return _forge(*argv[1:])
-    if argv[:1] == ["nagoyaction"] and (argv[1:] not in (["-h"], ["--help"]) or _nagoyaction()):
+    if argv[:1] == ["nagoyaction"] and (argv[1:] not in (["-h"], ["--help"]) or local or _nagoyaction()):
         return _nagoya("nagoyaction", *_after_dashdash(argv[1:]))
-    if argv[:1] == ["actionlint"] and (not {"-h", "--help"} & set(argv[1:]) or _nagoyaction()):
+    if argv[:1] == ["actionlint"] and (not {"-h", "--help"} & set(argv[1:]) or local or _nagoyaction()):
         return _nagoya("actionlint", *argv[1:])  # NagoyAction parses everything; olnm answers --help only before it is installed
     if argv[:1] == ["yourself"]:
         return yourself(*_after_dashdash(argv[1:]))
