@@ -380,6 +380,26 @@ class StdlibCommands(unittest.TestCase):
             r=subprocess.run([shell,'-c','eval "$(python3 "$OLNM_PY" init '+shell+')"; xprobe --help'],cwd=self.work,env=self.env,input='',text=True,capture_output=True,timeout=15)
             self.assertEqual(r.returncode,0,r.stderr);self.assertEqual(json.loads(r.stdout)['argv'][-2:],['xprobe','--help'])
 
+    def test_chromepreview_forwards_batch_in_one_pinned_invocation(self):
+        args = ["site/first page.html", "site/second page.html", "--site-root", "site",
+                "--output-dir", "preview output", "--width", "390", "--json"]
+        for shell in ["bash"] + (["zsh"] if shutil.which("zsh") else []):
+            with self.subTest(shell=shell):
+                result = subprocess.run(
+                    [shell, "-c", 'eval "$(python3 "$OLNM_PY" init ' + shell +
+                     ')"; chromepreview "$@"', "preview", *args],
+                    cwd=self.work, env=dict(self.env, BACKEND_EXIT="7"), input="",
+                    text=True, capture_output=True, timeout=15)
+                self.assertEqual(result.returncode, 7, result.stderr)
+                observed = json.loads(result.stdout)
+                self.assertEqual(observed["argv"], [
+                    "tool", "run", "--from",
+                    "git+https://github.com/myon-bioinformatics/BrowserTestKit.git@" +
+                    olnm._STDLIB_TOOLS["btk"]["commit"],
+                    "btk", "chrome", "preview", *args])
+                self.assertEqual(observed["cwd"], str(self.work))
+                self.assertIn("backend diagnostic", result.stderr)
+
     def test_ontautology_exchange_adds_its_rdf_extra(self):
         pin=f"git+https://github.com/myon-bioinformatics/OnTautoLogy.git@{olnm._STDLIB_TOOLS['ontautology']['commit']}"
         for args,source in ((['--help'],pin),(['exchange','--help'],'ontautology[exchange] @ '+pin)):
