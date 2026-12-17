@@ -1408,7 +1408,7 @@ def doctor() -> dict:
                                      capture_output=True, text=True, timeout=5)
             line = version.stdout.strip().splitlines()
             print(f"{runtime}: {line[0] if version.returncode == 0 and line else 'version unavailable'} ({path})")
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
             print(f"{runtime}: version unavailable ({path})")
     executable = shutil.which("olnm")
     print(f"olnm on PATH: {executable or 'not found'}")
@@ -1441,7 +1441,7 @@ def doctor() -> dict:
                 print("Could not list uv-managed Python versions; run 'uv python list --only-installed --managed-python'.")
             else:
                 print("uv-managed Python versions:\n" + (pythons.stdout.strip() or "  none installed"))
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
             print("Could not inspect uv-managed Python versions; run 'uv python list --only-installed --managed-python'.")
         try:
             result = subprocess.run([locations["uv"], "tool", "list"], capture_output=True, text=True, timeout=10)
@@ -1451,7 +1451,7 @@ def doctor() -> dict:
                 print("uv tool: one-launch-numerous-modules is installed; update with: uv tool upgrade one-launch-numerous-modules")
             else:
                 print("uv tool: one-launch-numerous-modules was not listed; install with: uv tool install 'git+https://github.com/myon-bioinformatics/OneLaunchNumerousModules.git@main'")
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
             print("Could not inspect uv tools; run 'uv tool list' manually.")
     else:
         print("uv is unavailable on PATH; install uv before installing the olnm tool.")
