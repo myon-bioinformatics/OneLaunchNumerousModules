@@ -1690,7 +1690,7 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 | `chromefonts` | 🔤 inspect document.fonts status and computed font-family usage via CDP (chromefonts url_or_file) |
 | `chromeheaders` | 📨 inspect main document HTTP status, protocol, and response headers via CDP (chromeheaders url_or_file) |
 | `chromecoverage` | 📊 measure live JS and CSS code usage via CDP (chromecoverage url_or_file) |
-| `chromeemulate` | 🌓 test dark mode, reduced-motion, print media, or mobile via CDP (chromeemulate url_or_file --color-scheme dark) |
+| `chromeemulate` | 🌓 test device presets, dark mode, or multi-device layout via CDP (chromeemulate url_or_file --devices desktop pixel) |
 | `chromeact` | 🧪 run Playwright-free click/fill/key steps, hit-checks, and assertions via CDP (chromeact url_or_file --click '#go') |
 
 ### system
