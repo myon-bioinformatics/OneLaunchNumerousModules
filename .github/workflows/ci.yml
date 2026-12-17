@@ -138,6 +138,9 @@ jobs:
             /xprobe.py
             /vendor/
             /tests/js/
+            /scripts/xprobe_pytest.py
+            /scripts/xprobe_support.py
+            /tests/test_pytest_adapter.py
           sparse-checkout-cone-mode: false
       - name: Checkout verified parent fleet planner
         if: github.event_name != 'push'
