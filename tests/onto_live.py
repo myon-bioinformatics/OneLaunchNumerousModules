@@ -392,13 +392,13 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             return result.stdout.encode()
 
         same = {"olnm.py": "olnm.py"}
-        trials = {
-            "move": probe.relocation_probe(ROOT, {"olnm.py": "移設 先/tool.py"}, observe=observe),
-            "rename": probe.relocation_probe(ROOT, same, observe=observe,
-                                             python_renames={"olnm.py": {helper: "_format_hints"}}),
-            "remove": probe.relocation_probe(ROOT, same, observe=observe,
-                                             python_deletions={"olnm.py": [helper]}),
-        }
+        receipts = probe.relocation_probe_batch(ROOT, [
+            {"files": {"olnm.py": "移設 先/tool.py"}},
+            {"files": same, "python_renames": {"olnm.py": {helper: "_format_hints"}}},
+            {"files": same, "python_deletions": {"olnm.py": [helper]}},
+        ], observe=observe)
+        self.assertEqual([r["baseline_reused"] for r in receipts], [False, True, True])
+        trials = dict(zip(("move", "rename", "remove"), receipts, strict=True))
         for receipt in trials.values():
             self.assertIs(receipt["candidate_attempted"], True, receipt)
             self.assertNotEqual(receipt["baseline_snapshot_sha256"], receipt["candidate_snapshot_sha256"])
@@ -410,7 +410,7 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         facts = {"exits": [r.returncode for r in executions],
                  "statuses": [r["status"] for r in trials.values()]}
         conditions = {
-            "exact": {"col": "exits", "op": "sequence_equals", "value": [0, 0, 0, 0, 0, 1]},
+            "exact": {"col": "exits", "op": "sequence_equals", "value": [0, 0, 0, 1]},
             "effects": {"col": "statuses", "op": "sequence_equals",
                         "value": ["pass", "pass", "deletion_failed"]},
             "all_survive": {"col": "statuses", "op": "set_equals", "value": ["pass"]},
@@ -418,7 +418,7 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         }
         verdicts = evaluate("pythdragoras", ("conditions",), {"facts": facts, "conditions": conditions})
         self.assertEqual(verdicts, {"exact": True, "effects": True, "all_survive": False, "unknown": None})
-        self.assertEqual(len(executions), 6)
+        self.assertEqual(len(executions), 4)
         print("OLNM_COMPLETION_EVIDENCE " + json.dumps({
             "dependencies": report, "trials": trials, "facts": facts, "verdicts": verdicts,
         }, sort_keys=True), flush=True)
