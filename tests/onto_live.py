@@ -162,10 +162,16 @@ class TestLiveOnto(unittest.TestCase):
             }, sort_keys=True), flush=True)
 
     def test_pinned_launcher(self):
-        self.call_onto("--help")
-        result = self.call_onto("versions", "--json")
-        commit = result.json()["otl"]["commit"]
-        self.assertEqual(commit, "2c0d12bdcb80258c261bf13849728b9a6891bde3")
+        with tempfile.TemporaryDirectory(prefix="olnm-pinned-") as directory:
+            root = Path(directory)
+            env = dict(os.environ, OLNM_HOME=str(root / "state"),
+                       DIAL_FILE=str(root / "dial"), UV_CACHE_DIR=str(root / "cache"),
+                       UV_TOOL_DIR=str(root / "tools"))
+            env.pop("UV_OFFLINE", None)
+            self.call_onto("--help", env=env)
+            result = self.call_onto("versions", "--json", env=env)
+            commit = result.json()["otl"]["commit"]
+            self.assertEqual(commit, "2c0d12bdcb80258c261bf13849728b9a6891bde3")
 
     def test_graph_order_survives_path_and_identifier_changes(self):
         """Real pinned ONTO CLI: isolated files, coordinated renames, cold/warm cache."""
@@ -293,7 +299,7 @@ class TestLiveOnto(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="onto-live-") as directory:
             root = Path(directory)
             dial = root / "dial"
-            env = dict(os.environ, DIAL_FILE=str(dial),
+            env = dict(os.environ, DIAL_FILE=str(dial), OLNM_HOME=str(root / "state"),
                        UV_CACHE_DIR=str(root / "cache"), UV_TOOL_DIR=str(root / "tools"))
             env.pop("UV_OFFLINE", None)
             premise = json.dumps({"premises": [["OR", ["NOT", "cat"], "mammal"], "cat"],
