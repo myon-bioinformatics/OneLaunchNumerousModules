@@ -1679,7 +1679,7 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 | `chromestorage` | 🍪 inspect cookie metadata and Web Storage keys via CDP (chromestorage url_or_file) |
 | `chromeext` | 🧩 validate a Chrome extension manifest.json and referenced files (chromeext dir) |
 | `chromepatch` | 🛠️ live-edit element tag/attributes/HTML via CDP and preview DOM/PNG (chromepatch url_or_file selector ...) |
-| `chromepreview` | 👁️ preview a URL, HTML file, or stdin snippet (-) with layout, errors, and PNG (chromepreview target) |
+| `chromepreview` | 👁️ preview a URL, HTML file, or stdin (-); batch final HTMLs in one Chromium (chromepreview site/a.html site/b.html --site-root site --json) |
 | `chromequery` | 🔎 query DOM elements by CSS selector via CDP (chromequery url_or_file selector) |
 | `chromestyle` | 🎨 inspect computed styles and bounding rects for a CSS selector via CDP (chromestyle url_or_file selector) |
 | `chromeperf` | ⚡ inspect CDP Performance.getMetrics and navigation timing (chromeperf url_or_file) |
