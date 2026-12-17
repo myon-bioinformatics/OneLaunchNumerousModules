@@ -410,6 +410,19 @@ olnm erroroadrunner digest failure-identity.zip --json collection.json --keys co
 `workflow-fleet.jsonl` など未対応の形式は件数と名前の表示に留まり、内容の成否は判定しない。
 `digest` は保存済み証跡の読取だけを行い、GitHub からの追加取得やテストの再実行は行わない。
 
+### JUnit の失敗を前回と比較する
+
+```sh
+olnm erroroadrunner junit-history previous/junit.xml current/junit.xml
+```
+
+同じ試験範囲で保存した 2 回分の XML を渡す。xprobe の pytest 証跡では各回の
+`receipt.json` で観測条件と終了コードを確認し、同時に採取した `junit.xml` を使う。
+出力は今回の失敗・エラーごとの JSON 配列。前回にも同じ診断パターンがあれば
+`repeated`、前回になければ `new`、診断文が空なら `unclassified` となる。
+`previous_event` は前回の失敗・エラーだけを 1 から数えた最初の一致位置。
+同じ原因とは限らない。終了 0 は比較処理の成功を表す。
+
 ### 失敗証跡からの再検査
 
 [NagoyAction #163](https://github.com/myon-bioinformatics/NagoyAction/pull/163) 以降の
