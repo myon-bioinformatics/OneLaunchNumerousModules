@@ -4,7 +4,7 @@
   <img src="https://myon-bioinformatics.github.io/OneLaunchNumerousModules/icon.png" width="160" height="160" alt="olnm のアイコン：巻物に Python ロゴと周辺の開発ツール">
 </p>
 
-bash/zsh 用の **283 個のシェル関数**と、それを Python・Node から名前で呼べる **42 個の Python API**。
+bash/zsh 用の **286 個のシェル関数**と、それを Python・Node から名前で呼べる **42 個の Python API**。
 ローカル GitHub（Gitea / Forgejo）・ワークフロー検査・パイプライン実行は NagoyAction へ転送する。
 実装は `olnm.py` 1 ファイル、実行時の Python 外部依存はゼロ。
 Python 3.12 以降（✅ 3.12 は SHA 照合で確認済み ／ 🧪 実装とテストは最新の 3.x ／ ⭐ 推奨: 最新の 3.x）、Linux（Ubuntu / WSL の Ubuntu）の bash/zsh を対象とする。
@@ -1335,7 +1335,7 @@ python3 -m unittest discover -s tests -v
 ```
 
 forge 本体のテスト（偽 Forgejo による CLI / REST、実 Gitea 1.27.3 の CI）は NagoyAction 側にある。olnm のテストは、偽の `nagoyaction` で引数・終了コードの転送、forge があるときの dial の委譲と拒否、ダイヤル名を確認する。
-実際の forge 取得、外部サービスへの push、全 283 関数の副作用を伴う実行はこのテストでは行わない。docker / gh / systemctl などを呼ぶ関数は、偽のコマンドで渡す引数だけを確認する。
+実際の forge 取得、外部サービスへの push、全 286 関数の副作用を伴う実行はこのテストでは行わない。docker / gh / systemctl などを呼ぶ関数は、偽のコマンドで渡す引数だけを確認する。
 全関数の定義・名前の一意性、全 CLI 階層のヘルプ、代表例の実出力・終了コードを確認する。
 Python ワンライナー、Node の引数配列、JSON、stdin、空白を含むパス、uv の導入経路も確認する。
 追加の入力支援テストは bash / zsh の補完登録と候補、疑似端末での式入力と Tab、タイポ候補、不正JSON、Node/Bun不在時の案内を確認する。zsh / readline がない環境では該当ケースのみ skip。
@@ -1686,6 +1686,9 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 | `chromelinks` | 🔗 extract links and asset URLs (a, link, script, img) via CDP (chromelinks url_or_file) |
 | `chromeforms` | 📝 inspect forms, labels, and placeholders via CDP (chromeforms url_or_file) |
 | `chromemeta` | 🏷️ inspect title, lang, meta tags, canonical, and headings via CDP (chromemeta url_or_file) |
+| `chromemedia` | 🖼️ inspect images, SVGs, video/audio, and canvas elements via CDP (chromemedia url_or_file) |
+| `chromefonts` | 🔤 inspect document.fonts status and computed font-family usage via CDP (chromefonts url_or_file) |
+| `chromeheaders` | 📨 inspect main document HTTP status, protocol, and response headers via CDP (chromeheaders url_or_file) |
 
 ### system
 
