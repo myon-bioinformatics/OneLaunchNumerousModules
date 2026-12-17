@@ -100,7 +100,10 @@ class TestInputAssistance(unittest.TestCase):
 
     def test_completion_context_and_prefix(self):
         cases = [
-            (("olnm", "ru"), ["run"]),
+            (("olnm", "ru"), ["run", "rust"]),
+            (("olnm", "rust", ""), ["build", "check", "clean", "deploy", "install", "test", "vendor"]),
+            (("olnm", "rust", "b"), ["build"]),
+            (("olnm", "rust", "unknown"), []),
             (("olnm", "run", "pyc"), ["pyclean", "pycsv"]),
             (("olnm", "hub", "i"), ["init", "install", "issue"]),  # NagoyAction owns everything after SUB
             (("hubdial", "s"), ["status", "sync"]),
