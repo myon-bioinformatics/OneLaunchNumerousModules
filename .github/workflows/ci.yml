@@ -73,6 +73,12 @@ jobs:
         id: shell-tests
         background: true
         run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml --ignore=tests/test_input_assistance.py --ignore=tests/test_docs.py
+      # Live provider smoke does not consume the ordinary-test reports. It has isolated
+      # dial/tool state and its own JUnit; run it while the two ordinary lanes and checkout run.
+      - name: Smoke test pinned ONTO and provider delegation
+        id: onto-smoke
+        background: true
+        run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests/onto_live.py::TestLiveOnto --junitxml=reports/onto-smoke.xml -o junit_logging=out-err
       # The independent fleet audit runs on PRs and the existing daily schedule, not a duplicate push lane.
       # Checkout actions share runner event context; launch one at a time.
       # Keep the independent shell tests in the existing background step.
@@ -196,12 +202,15 @@ jobs:
       # finish last, so both reports are normally written even when one of the two fails this job.
       - wait: shell-tests-long
       - wait: shell-tests
-      - name: Smoke test pinned ONTO and OLNM workflow delegation
+      - name: Audit OLNM workflow fleet after ordinary JUnit
         env:
           OLNM_FLEET_AUDIT: ${{ github.event_name != 'push' && '1' || '0' }}
           GH_TOKEN: ${{ github.token }}
           NODE_PATH: ${{ github.workspace }}/.olnm-live/xprobe/tests/js/node_modules
-        run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests/onto_live.py --junitxml=reports/onto-live.xml -o junit_logging=out-err
+        run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests/onto_live.py --deselect=tests/onto_live.py::TestLiveOnto --junitxml=reports/onto-live.xml -o junit_logging=out-err
+      # Neither audit nor smoke consumes the other's results. The native wait always runs,
+      # including on failure, before collecting the raw JUnit files.
+      - wait: onto-smoke
 
       - name: Preserve raw JUnit (including failed tests)
         if: ${{ !cancelled() }}
@@ -242,7 +251,7 @@ jobs:
     with:
       producer-failed: ${{ contains(needs.*.result, 'failure') }}
       commit-sha: ${{ github.sha }}
-      expected-reports: '["junit-py3.x/junit.xml","junit-py3.x/junit-long.xml","junit-py3.x/onto-live.xml"]'
+      expected-reports: '["junit-py3.x/junit.xml","junit-py3.x/junit-long.xml","junit-py3.x/onto-live.xml","junit-py3.x/onto-smoke.xml"]'
       artifact-pattern: "junit-py*"
       transport-artifacts: ${{ needs.heartbeat.result != 'skipped' && '["repo-heartbeat/repo-heartbeat.json"]' || '[]' }}
       output-artifact: failure-identity

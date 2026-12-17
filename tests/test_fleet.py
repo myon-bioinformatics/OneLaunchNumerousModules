@@ -63,7 +63,7 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertEqual(job.count(pytest + "tests --junitxml=reports/junit.xml "
                                    + " ".join("--ignore=" + name for name in long_files) + "\n"), 1)
         self.assertEqual(job.count(pytest + " ".join(long_files) + " --junitxml=reports/junit-long.xml\n"), 1)
-        self.assertEqual(job.count(pytest), 3)  # the rest, the long files, the live smoke
+        self.assertEqual(job.count(pytest), 4)  # two ordinary lanes, provider smoke, fleet audit
         self.assertEqual(job.count("--ignore="), len(long_files))
         for name in long_files:
             self.assertTrue((ROOT / name).is_file(), name)
@@ -84,7 +84,7 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertIn("OLNM_TEST_UV: '1'", job[long_producer:producer])
         joined = job.index("- wait: shell-tests\n")
         long_joined = job.index("- wait: shell-tests-long\n")
-        consumer = job.index("name: Smoke test pinned ONTO and OLNM workflow delegation")
+        consumer = job.index("name: Audit OLNM workflow fleet after ordinary JUnit")
         first_checkout = job.index("      - name: Checkout verified NagoyAction for OLNM delegation")
         self.assertIn("background: true", job[producer:first_checkout])
         self.assertLess(producer, first_checkout)
@@ -126,7 +126,26 @@ class SharedJUnitHandoffTests(unittest.TestCase):
 
     def test_live_smoke_uses_real_test_report_and_shared_rfp(self):
         job = fleet.workflow_job(ROOT, "test")
-        self.assertIn("uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests/onto_live.py --junitxml=reports/onto-live.xml", job)
+        pytest = "uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q "
+        smoke_command = pytest + "tests/onto_live.py::TestLiveOnto --junitxml=reports/onto-smoke.xml"
+        audit_command = pytest + "tests/onto_live.py --deselect=tests/onto_live.py::TestLiveOnto --junitxml=reports/onto-live.xml"
+        self.assertEqual(job.count(smoke_command), 1)
+        self.assertEqual(job.count(audit_command), 1)
+        smoke = job.index("id: onto-smoke")
+        checkout = job.index("name: Checkout verified NagoyAction")
+        join_shell = job.index("- wait: shell-tests\n")
+        audit = job.index(audit_command)
+        join_smoke = job.index("- wait: onto-smoke\n")
+        upload = job.index("name: Preserve raw JUnit (including failed tests)")
+        self.assertLess(job.index("- wait: install-zsh"), smoke)
+        self.assertLess(smoke, checkout)
+        self.assertIn("background: true", job[smoke:checkout])
+        self.assertNotIn("if:", job[smoke:checkout])
+        self.assertLess(checkout, join_shell)
+        self.assertLess(join_shell, audit)
+        self.assertLess(audit, join_smoke)
+        self.assertLess(join_smoke, upload)
+        self.assertEqual(job.count("- wait: onto-smoke\n"), 1)
         self.assertNotIn("check_pipe()", job)
         self.assertNotIn("python -c ", job)
         self.assertNotIn("sudo apt-get", job)
@@ -139,6 +158,7 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertTrue((ROOT / "ci/apt-shells.txt").is_file())
         collector = fleet.workflow_job(ROOT, "failure-identity")
         self.assertIn("junit-py3.x/onto-live.xml", collector)
+        self.assertIn("junit-py3.x/onto-smoke.xml", collector)
         self.assertIn("OLNM_FLEET_AUDIT:", job)
         self.assertIn("npm ci --prefix .olnm-live/xprobe/tests/js --no-audit --no-fund", job)
         self.assertNotIn("workflow_dispatch:", job)
