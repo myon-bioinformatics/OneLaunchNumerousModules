@@ -553,5 +553,49 @@ class DoctorMigrationTest(unittest.TestCase):
             self.assertTrue((home / '.olnm.py').exists())
 
 
+class TestRustSubcommand(unittest.TestCase):
+    def test_rust_help_and_unknown_subcommand(self):
+        help_res = run_cli(PY, "rust", "--help", timeout=15)
+        self.assertEqual(help_res.returncode, 0, help_res.stderr)
+        for sub in ("build", "install", "deploy", "check", "test", "vendor", "clean"):
+            self.assertIn(sub, help_res.stdout)
+        bad = run_cli(PY, "rust", "nope", timeout=15)
+        self.assertEqual(bad.returncode, 2)
+
+    def test_rust_deploy_and_build_with_fake_cargo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            bin_dir = work / "fakebin"
+            dest_dir = work / "deployed"
+            rel_dir = work / "target" / "release"
+            bin_dir.mkdir()
+            rel_dir.mkdir(parents=True)
+            app = rel_dir / "mycli"
+            app.write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
+            app.chmod(0o755)
+            (rel_dir / "libfoo.so").write_text("so", encoding="utf-8")
+            (rel_dir / "libfoo.so").chmod(0o755)
+            cargo = bin_dir / "cargo"
+            cargo.write_text("#!/bin/sh\nprintf 'CARGO:%s\\n' \"$*\"\n", encoding="utf-8")
+            cargo.chmod(0o755)
+            env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
+
+            res = subprocess.run(
+                [sys.executable, PY, "rust", "deploy", str(dest_dir), "--locked"],
+                cwd=work, env=env, text=True, capture_output=True, timeout=15,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("CARGO:build --release --locked", res.stdout)
+            self.assertTrue((dest_dir / "mycli").is_file())
+            self.assertFalse((dest_dir / "libfoo.so").exists())
+
+            chk = subprocess.run(
+                [sys.executable, PY, "rust", "check", "--all-targets"],
+                cwd=work, env=env, text=True, capture_output=True, timeout=15,
+            )
+            self.assertEqual(chk.returncode, 0, chk.stderr)
+            self.assertIn("CARGO:check --all-targets", chk.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

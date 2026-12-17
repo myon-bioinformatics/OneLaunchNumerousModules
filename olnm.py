@@ -659,6 +659,22 @@ miselock() { _olnm_require mise || return $?; command mise lock "$@"; }
 # 🩺 misedoctor: diagnose mise installation and configuration
 misedoctor() { _olnm_require mise || return $?; command mise doctor "$@"; }
 
+# ───────────────────────── 🦀 rust ─────────────────────────
+# 🦀 rustbuild: build release binary via cargo and list executable(s) (rustbuild [cargo args...])
+rustbuild() { _olnm_require cargo || return $?; cargo build --release "$@" && find target/release -maxdepth 1 -type f -executable ! -name '*.so' ! -name '*.d' -exec ls -lh {} +; }
+# 📥 rustinstall: 🌍 install Rust crate executable via cargo install and refresh PATH (rustinstall [path_or_args...])
+rustinstall() { _olnm_require cargo || return $?; if [ $# -eq 0 ]; then cargo install --path .; elif [ -d "$1" ] || [ -f "$1/Cargo.toml" ]; then cargo install --path "$@"; else cargo install "$@"; fi && hash -r; }
+# 🚀 rustdeploy: build release binary and install executable into dir (rustdeploy [dest=~/.local/bin] [cargo args...])
+rustdeploy() { _olnm_require cargo || return $?; local d="${1:-$HOME/.local/bin}"; [ $# -gt 0 ] && shift; cargo build --release "$@" || return $?; mkdir -p "$d" || return $?; local b found=0; for b in target/release/*; do [ -f "$b" ] && [ -x "$b" ] && case "$b" in *.so|*.d|*.rlib|*.rmeta) false;; *) cp -f "$b" "$d/" && ls -lh "$d/$(basename "$b")" && found=1;; esac; done; [ "$found" -eq 1 ] && hash -r || { echo "no executable in target/release" >&2; return 1; }; }
+# ✅ rustcheck: type-check Rust crate/workspace without building binaries (rustcheck [args...])
+rustcheck() { _olnm_require cargo || return $?; cargo check "$@"; }
+# 🧪 rusttest: run cargo test (rusttest [args...])
+rusttest() { _olnm_require cargo || return $?; cargo test "$@"; }
+# 📦 rustvendor: 🌍 vendor Rust crate dependencies into vendor/ for offline builds (rustvendor [dest=vendor])
+rustvendor() { _olnm_require cargo || return $?; cargo vendor "${1:-vendor}"; }
+# 🧹 rustclean: remove target/ build artifacts (rustclean [args...])
+rustclean() { _olnm_require cargo || return $?; cargo clean "$@"; }
+
 
 """
 
@@ -1524,6 +1540,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("calc", help="🧮 arithmetic: words (6 mul 7) or symbols; no arguments prompts for an expression without shell quoting")
     s.add_argument("--engine", choices=["python", "node"], default="python",help="⚙️ evaluate with Python or Node (default: %(default)s)"); s.add_argument("expression", nargs=argparse.REMAINDER,help="🧮 words or symbols, e.g. 6 mul 7 (none: prompt)")
     s = sp.add_parser("tools", help="optional uv/mise/Node/Bun/Go/Rust setup and project-local usage (no installation)"); s.add_argument("name", nargs="?", choices=["uv", "mise", "node", "npm", "npx", "bun", "bunx", "go", "rust", "rustc", "cargo", "rustup"],help="🧰 one runtime (default: all)")
+    s = sp.add_parser("rust", help="🦀 build, test, vendor, and deploy Rust executables (build | install | deploy | check | test | vendor | clean)")
+    s.add_argument("sub", choices=("build", "install", "deploy", "check", "test", "vendor", "clean"), metavar="sub", help="build | install | deploy | check | test | vendor | clean")
+    s.add_argument("args", nargs=argparse.REMAINDER, help="➡️ passed to rust<sub>")
     s = sp.add_parser("mise", help="forward arguments to mise (exec can auto-install; use --help for olnm wrapper help)"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to mise")
     s = sp.add_parser("yourself", help="bundled environment report; accepts upstream yourself options directly"); s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to yourself")
     s = sp.add_parser("fleet", help="forward to parent fleet planner (OLNM_CHECKOUTS or OLNM_FLEET_ROOT)")
@@ -1601,6 +1620,7 @@ def main(argv: list[str] | None = None) -> int:
         case "sysinfo": print(_sysinfo())
         case "complete": _print_candidates(_completion(_after_dashdash(a.words), parser=parser))
         case "tools": tools(a.name)
+        case "rust": return run(f"rust{a.sub}", *_after_dashdash(a.args))
         case "mise": return mise(*_after_dashdash(a.args))
         case "calc":
             tokens = _after_dashdash(a.expression)
