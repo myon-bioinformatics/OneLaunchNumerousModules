@@ -87,6 +87,45 @@ class TestDoctorObservation(unittest.TestCase):
                 self.assertEqual(commands, expected)
 
 
+    def test_unreadable_command_output_does_not_abort_doctor(self):
+        real_run = subprocess.run
+        for failing, message in (
+            (("node", "--version"), "node: version unavailable"),
+            (("uv", "python", "list", "--only-installed", "--managed-python"),
+             "Could not inspect uv-managed Python versions"),
+            (("uv", "tool", "list"), "Could not inspect uv tools"),
+        ):
+            with self.subTest(failing=failing), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp)
+                present = {"python3", "node", "uv", "olnm"}
+                commands = []
+
+                def which(name):
+                    return str(home / name) if name in present else None
+
+                def run(argv, **kwargs):
+                    command = (Path(argv[0]).name, *argv[1:])
+                    commands.append(command)
+                    if command == failing:
+                        return real_run(
+                            [sys.executable, "-c", "import sys; sys.stdout.buffer.write(bytes([255]))"],
+                            encoding="utf-8", **kwargs,
+                        )
+                    return subprocess.CompletedProcess(argv, 0, stdout="1.2.3\n", stderr="")
+
+                with mock.patch.object(olnm.shutil, "which", side_effect=which), \
+                     mock.patch.object(olnm.subprocess, "run", side_effect=run), \
+                     mock.patch.object(olnm.Path, "home", return_value=home), \
+                     mock.patch.object(olnm, "FORGE_STATE", home / "missing-forge"), \
+                     mock.patch.object(olnm, "dial") as dial, contextlib.redirect_stdout(io.StringIO()) as output:
+                    result = olnm.doctor()
+                self.assertEqual(result, {name: name in present for name in olnm.TOOLS})
+                self.assertIn(message, output.getvalue())
+                self.assertEqual(commands.count(failing), 1)
+                self.assertIn(("uv", "tool", "list"), commands)
+                dial.assert_called_once_with()
+
+
 class TestHelpers(unittest.TestCase):
     def test_like_and_grep(self):
         self.assertEqual(olnm.like("uvtets")[0], "uvtest")
