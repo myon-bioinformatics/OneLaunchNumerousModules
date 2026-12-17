@@ -749,6 +749,7 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self._observe_saved_parent_audit(call, dial=0)
         self._digest_saved_test_report(call, dial=0)
         self._observe_saved_junit_signals(call)
+        self._compare_xprobe_history(call)
         self._replay_harvested_diagnostics(call, env)
         # A successful command stays on the sentinel's light STOP path.
         sentinel = ("erroroadrunner", "run", "--offline", "--squads", "none",
@@ -899,6 +900,27 @@ class TestLiveWorkflowFleet(unittest.TestCase):
                 "source_unchanged": True, "archive_unchanged": True, "extracted_files": 0,
                 "coverage": "supplied_files_only",
             }, sort_keys=True), flush=True)
+
+    def _compare_xprobe_history(self, call):
+        """Two independent real xprobe captures, using the warmed offline EoRR."""
+        node = "tests/test_pytest_adapter.py::test_native_outcomes_and_explore[True]"
+        reports = []
+        for label in ("previous", "current"):
+            evidence = self.root / label
+            env = dict(self.env, FAILURE_EVIDENCE_DIR=str(evidence),
+                       PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTEST_ADDOPTS="")
+            result = cli_args.run_command(cli_args.pytest_command([node], quiet=True),
+                                          cwd=self.xprobe.parent, env=env, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            receipt = json.loads((evidence / "receipt.json").read_text(encoding="utf-8"))
+            self.assertEqual(receipt["exitstatus"], 1)
+            reports.append(evidence / "junit.xml")
+        result = call("erroroadrunner", "junit-history", *reports)
+        self.assertNotIn("SECRET_", result.stdout)
+        rows = json.loads(result.stdout)
+        self.assertEqual([row["kind"] for row in rows], ["failure"] * 3 + ["error"] * 2)
+        self.assertEqual([row["status"] for row in rows], ["repeated"] * 5)
+        self.assertEqual([row["previous_event"] for row in rows], list(range(1, 6)))
 
     def _observe_saved_junit_signals(self, call):
         """The real launcher preserves failure and unavailable-evidence signals."""
