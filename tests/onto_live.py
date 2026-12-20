@@ -397,10 +397,12 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             {"files": {"olnm.py": "移設 先/tool.py"}},
             {"files": same, "python_renames": {"olnm.py": {helper: "_format_hints"}}},
             {"files": same, "python_deletions": {"olnm.py": ["calc"]}},
+            {"files": same, "python_deletions": {"olnm.py": ["calculate"]}},
             {"files": same, "python_deletions": {"olnm.py": [helper]}},
         ], observe=observe)
-        self.assertEqual([r["baseline_reused"] for r in receipts], [False, True, True, True])
-        trials = dict(zip(("move", "rename", "remove_calc", "remove"), receipts, strict=True))
+        self.assertEqual([r["baseline_reused"] for r in receipts], [False, True, True, True, True])
+        trials = dict(zip(("move", "rename", "remove_calc", "remove_calculate", "remove"),
+                          receipts, strict=True))
         for receipt in trials.values():
             self.assertIs(receipt["candidate_attempted"], True, receipt)
             self.assertNotEqual(receipt["baseline_snapshot_sha256"], receipt["candidate_snapshot_sha256"])
@@ -432,52 +434,60 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         from functools import partial
         observe_calc = partial(observe_calculator, args=(), stdin="sqrt(81)\n",
                                expected="9.0", observations=calc_executions)
-        calc_receipt = probe.relocation_probe(
-            ROOT, same, observe=observe_calc, python_deletions={"olnm.py": ["calc"]})
-        self.assertIs(calc_receipt["candidate_attempted"], True, calc_receipt)
-        for key in ("baseline_snapshot_sha256", "candidate_snapshot_sha256"):
-            self.assertEqual(calc_receipt[key], trials["remove_calc"][key])
+        deletion_names = ("calc", "calculate", helper)
+        deletion_trials = [{"files": same, "python_deletions": {"olnm.py": [name]}}
+                           for name in deletion_names]
+        calc_receipts = probe.relocation_probe_batch(ROOT, deletion_trials, observe=observe_calc)
+        self.assertEqual(len(calc_receipts), 3)
+        calc_receipt = calc_receipts[0]
         self.assertEqual(calc_receipt["error_type"], "ChildProcessError")
-        self.assertEqual(len(calc_executions), 2)
-        self.assertIn("NameError", calc_executions[-1].stderr)
-        self.assertIn("calc", calc_executions[-1].stderr)
+        self.assertEqual(len(calc_executions), 4)
+        self.assertIn("NameError", calc_executions[1].stderr)
+        self.assertIn("calc", calc_executions[1].stderr)
         # The argument route has a different arithmetic contract and baseline.
         # Reuse that baseline for two independent deletions, not the stdin baseline.
         observe_arguments = partial(observe_calculator, args=("6", "mul", "7"), stdin=None,
                                     expected="42", observations=argument_executions)
-        argument_receipts = probe.relocation_probe_batch(ROOT, [
-            {"files": same, "python_deletions": {"olnm.py": ["calc"]}},
-            {"files": same, "python_deletions": {"olnm.py": ["calculate"]}},
-        ], observe=observe_arguments)
-        self.assertEqual(len(argument_receipts), 2)
-        self.assertEqual([r["baseline_reused"] for r in argument_receipts], [False, True])
-        for receipt in argument_receipts:
-            self.assertIs(receipt["candidate_attempted"], True, receipt)
-            self.assertEqual(receipt["baseline_snapshot_sha256"], calc_receipt["baseline_snapshot_sha256"])
-            self.assertNotEqual(receipt["candidate_snapshot_sha256"], receipt["baseline_snapshot_sha256"])
-        self.assertEqual(argument_receipts[0]["candidate_snapshot_sha256"], calc_receipt["candidate_snapshot_sha256"])
-        self.assertNotEqual(argument_receipts[1]["candidate_snapshot_sha256"], calc_receipt["candidate_snapshot_sha256"])
+        argument_receipts = probe.relocation_probe_batch(ROOT, deletion_trials, observe=observe_arguments)
+        self.assertEqual(len(argument_receipts), 3)
         self.assertEqual(argument_receipts[1]["error_type"], "ChildProcessError")
-        self.assertEqual(len(argument_executions), 3)
-        self.assertIn("NameError", argument_executions[-1].stderr)
-        self.assertIn("calculate", argument_executions[-1].stderr)
+        self.assertEqual(len(argument_executions), 4)
+        self.assertIn("NameError", argument_executions[2].stderr)
+        self.assertIn("calculate", argument_executions[2].stderr)
+
+        completion_deletions = [trials[key] for key in ("remove_calc", "remove_calculate", "remove")]
+        for route in (calc_receipts, argument_receipts):
+            self.assertEqual([r["baseline_reused"] for r in route], [False, True, True])
+            for reference, receipt in zip(completion_deletions, route, strict=True):
+                self.assertIs(receipt["candidate_attempted"], True, receipt)
+                for key in ("baseline_snapshot_sha256", "candidate_snapshot_sha256"):
+                    self.assertEqual(receipt[key], reference[key])
+                self.assertNotEqual(receipt["candidate_snapshot_sha256"], receipt["baseline_snapshot_sha256"])
+        self.assertEqual(len({r["candidate_snapshot_sha256"] for r in completion_deletions}), 3)
+        # Same source snapshot is not the same observer output or baseline cache.
+        self.assertEqual(len({completion_deletions[0]["baseline_sha256"],
+                              calc_receipts[0]["baseline_sha256"],
+                              argument_receipts[0]["baseline_sha256"]}), 3)
         facts = {"exits": [r.returncode for r in executions],
                  "statuses": [r["status"] for r in trials.values()],
                  "calc_exits": [r.returncode for r in calc_executions],
                  "calc_status": calc_receipt["status"],
+                 "calc_statuses": [r["status"] for r in calc_receipts],
                  "argument_exits": [r.returncode for r in argument_executions],
                  "argument_statuses": [r["status"] for r in argument_receipts],
                  "calc_callers": [edge["source"] for edge in graph["edges"] if edge["target"] == "calc"],
                  "calculate_callers": [edge["source"] for edge in graph["edges"] if edge["target"] == "calculate"]}
         conditions = {
-            "exact": {"col": "exits", "op": "sequence_equals", "value": [0, 0, 0, 0, 1]},
+            "exact": {"col": "exits", "op": "sequence_equals", "value": [0, 0, 0, 0, 0, 1]},
             "effects": {"col": "statuses", "op": "sequence_equals",
-                        "value": ["pass", "pass", "pass", "deletion_failed"]},
-            "calc_exits": {"col": "calc_exits", "op": "sequence_equals", "value": [0, 1]},
+                        "value": ["pass", "pass", "pass", "pass", "deletion_failed"]},
+            "calc_exits": {"col": "calc_exits", "op": "sequence_equals", "value": [0, 1, 0, 0]},
+            "calc_effects": {"col": "calc_statuses", "op": "sequence_equals",
+                             "value": ["deletion_failed", "pass", "pass"]},
             "calc_required": {"col": "calc_status", "op": "==", "value": "deletion_failed"},
-            "argument_exits": {"col": "argument_exits", "op": "sequence_equals", "value": [0, 0, 1]},
+            "argument_exits": {"col": "argument_exits", "op": "sequence_equals", "value": [0, 0, 1, 0]},
             "argument_effects": {"col": "argument_statuses", "op": "sequence_equals",
-                                 "value": ["pass", "deletion_failed"]},
+                                 "value": ["pass", "deletion_failed", "pass"]},
             "calc_callers": {"col": "calc_callers", "op": "sequence_equals", "value": ["main"]},
             "calculate_callers": {"col": "calculate_callers", "op": "sequence_equals", "value": ["main"]},
             "all_survive": {"col": "statuses", "op": "set_equals", "value": ["pass"]},
@@ -485,13 +495,13 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         }
         verdicts = evaluate("pythdragoras", ("conditions",), {"facts": facts, "conditions": conditions})
         self.assertEqual(verdicts, {"exact": True, "effects": True, "all_survive": False,
-                                    "calc_exits": True, "calc_required": True, "unknown": None,
+                                    "calc_exits": True, "calc_required": True, "calc_effects": True, "unknown": None,
                                     "argument_exits": True, "argument_effects": True,
                                     "calc_callers": True, "calculate_callers": True})
-        self.assertEqual(len(executions), 5)
+        self.assertEqual(len(executions), 6)
         print("OLNM_COMPLETION_EVIDENCE " + json.dumps({
             "dependencies": report, "graph": graph, "trials": trials, "calc_contract": calc_receipt,
-            "argument_contracts": argument_receipts,
+            "argument_contracts": argument_receipts, "stdin_contracts": calc_receipts,
             "facts": facts, "verdicts": verdicts,
         }, sort_keys=True), flush=True)
 
