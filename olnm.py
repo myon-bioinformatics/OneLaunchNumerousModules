@@ -1229,12 +1229,9 @@ def _completion(words: list[str], *, parser: argparse.ArgumentParser | None = No
     if not tokens:
         tokens = [""]
     prefix = tokens[-1]
-    if command == "yourself":
-        return _yourself_completion(tokens)
-    if command == "olnm" and tokens[0] == "yourself" and len(tokens) > 1:
-        return _yourself_completion(tokens[1:])
-    if command == "olnm" and tokens[:2] == ["run", "yourself"] and len(tokens) > 2:
-        return _yourself_completion(tokens[2:])
+    match command, tokens:
+        case ("yourself", rest) | ("olnm", ["yourself", *rest]) | ("olnm", ["run", "yourself", *rest]) if rest:
+            return _yourself_completion(rest)
     if command in {"miseuse", "miseglobal", "miseinstall", "miseexec", "miseoffline"}:
         return [n for n in ("bun@latest", "go@latest", "node@26", "uv@latest") if n.startswith(prefix)] if "--" not in tokens[:-1] and not prefix.startswith("-") else []
     if command == "olnm" and tokens[0] == "mise":
