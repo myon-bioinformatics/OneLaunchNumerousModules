@@ -395,10 +395,11 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         receipts = probe.relocation_probe_batch(ROOT, [
             {"files": {"olnm.py": "移設 先/tool.py"}},
             {"files": same, "python_renames": {"olnm.py": {helper: "_format_hints"}}},
+            {"files": same, "python_deletions": {"olnm.py": ["calc"]}},
             {"files": same, "python_deletions": {"olnm.py": [helper]}},
         ], observe=observe)
-        self.assertEqual([r["baseline_reused"] for r in receipts], [False, True, True])
-        trials = dict(zip(("move", "rename", "remove"), receipts, strict=True))
+        self.assertEqual([r["baseline_reused"] for r in receipts], [False, True, True, True])
+        trials = dict(zip(("move", "rename", "remove_calc", "remove"), receipts, strict=True))
         for receipt in trials.values():
             self.assertIs(receipt["candidate_attempted"], True, receipt)
             self.assertNotEqual(receipt["baseline_snapshot_sha256"], receipt["candidate_snapshot_sha256"])
@@ -407,20 +408,54 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self.assertEqual(trials["remove"]["error_type"], "ChildProcessError")
         self.assertIn("NameError", executions[-1].stderr)
         self.assertIn(helper, executions[-1].stderr)
+        # A deletion surviving completion is not a globally removable API.
+        # Observe the separate calculator contract with its own baseline.
+        calc_executions = []
+
+        def observe_calc(workspace, paths):
+            source = paths["olnm.py"]
+            env = dict(self.env, HOME=str(workspace), OLNM_HOME=str(workspace / "state"),
+                       DIAL_FILE=str(workspace / "dial"))
+            result = run_cli(source, "calc", cwd=workspace, env=env, stdin="sqrt(81)\n",
+                             python_options=("-I", "-S", "-B"), timeout=15)
+            calc_executions.append(result)
+            self.assertTrue(result.executed and not result.timed_out and not result.output_limited)
+            self.assertEqual([p for p in workspace.rglob("*") if p.is_file()], [source])
+            if result.returncode:
+                raise ChildProcessError(result.returncode)
+            self.assertEqual(result.stderr, "")
+            self.assertEqual(result.stdout.strip(), "9.0")
+            return result.stdout.encode()
+
+        calc_receipt = probe.relocation_probe(
+            ROOT, same, observe=observe_calc, python_deletions={"olnm.py": ["calc"]})
+        self.assertIs(calc_receipt["candidate_attempted"], True, calc_receipt)
+        for key in ("baseline_snapshot_sha256", "candidate_snapshot_sha256"):
+            self.assertEqual(calc_receipt[key], trials["remove_calc"][key])
+        self.assertEqual(calc_receipt["error_type"], "ChildProcessError")
+        self.assertEqual(len(calc_executions), 2)
+        self.assertIn("NameError", calc_executions[-1].stderr)
+        self.assertIn("calc", calc_executions[-1].stderr)
         facts = {"exits": [r.returncode for r in executions],
-                 "statuses": [r["status"] for r in trials.values()]}
+                 "statuses": [r["status"] for r in trials.values()],
+                 "calc_exits": [r.returncode for r in calc_executions],
+                 "calc_status": calc_receipt["status"]}
         conditions = {
-            "exact": {"col": "exits", "op": "sequence_equals", "value": [0, 0, 0, 1]},
+            "exact": {"col": "exits", "op": "sequence_equals", "value": [0, 0, 0, 0, 1]},
             "effects": {"col": "statuses", "op": "sequence_equals",
-                        "value": ["pass", "pass", "deletion_failed"]},
+                        "value": ["pass", "pass", "pass", "deletion_failed"]},
+            "calc_exits": {"col": "calc_exits", "op": "sequence_equals", "value": [0, 1]},
+            "calc_required": {"col": "calc_status", "op": "==", "value": "deletion_failed"},
             "all_survive": {"col": "statuses", "op": "set_equals", "value": ["pass"]},
             "unknown": {"col": "other_routes", "op": "==", "value": True},
         }
         verdicts = evaluate("pythdragoras", ("conditions",), {"facts": facts, "conditions": conditions})
-        self.assertEqual(verdicts, {"exact": True, "effects": True, "all_survive": False, "unknown": None})
-        self.assertEqual(len(executions), 4)
+        self.assertEqual(verdicts, {"exact": True, "effects": True, "all_survive": False,
+                                    "calc_exits": True, "calc_required": True, "unknown": None})
+        self.assertEqual(len(executions), 5)
         print("OLNM_COMPLETION_EVIDENCE " + json.dumps({
-            "dependencies": report, "trials": trials, "facts": facts, "verdicts": verdicts,
+            "dependencies": report, "trials": trials, "calc_contract": calc_receipt,
+            "facts": facts, "verdicts": verdicts,
         }, sort_keys=True), flush=True)
 
     def test_parent_fleet_query_via_olnm(self):
