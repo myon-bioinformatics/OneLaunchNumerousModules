@@ -400,9 +400,10 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         combined = {"files": same, "python_renames": {"olnm.py": {
             helper: "_mutation_completion", "calc": "_mutation_stdin_calc",
             "calculate": "_mutation_argument_calc"}}}
+        private_rename = {"files": same, "python_renames": {"olnm.py": {helper: "_format_hints"}}}
         *receipts, completion_rename = probe.relocation_probe_batch(ROOT, [
             {"files": {"olnm.py": "移設 先/tool.py"}},
-            {"files": same, "python_renames": {"olnm.py": {helper: "_format_hints"}}},
+            private_rename,
             {"files": same, "python_deletions": {"olnm.py": ["calc"]}},
             {"files": same, "python_deletions": {"olnm.py": ["calculate"]}},
             {"files": same, "python_deletions": {"olnm.py": [helper]}},
@@ -472,7 +473,39 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self.assertEqual(len({r["candidate_snapshot_sha256"] for r in renames}), 1)
         self.assertNotIn(completion_rename["candidate_snapshot_sha256"],
                          {r["candidate_snapshot_sha256"] for r in completion_deletions})
-        facts = {"exits": [r.returncode for r in executions[:-1]],
+        # The public name-based call API is a separate contract: coordinated
+        # lexical renames preserve the calc subcommand but not external names.
+        public_calls = {}
+        public_exits = []
+        public_statuses = []
+        for name, args, expected in (
+            ("calc", ("sqrt(81)",), ["9.0"]),
+            ("calculate", ("6", "mul", "7"), ["42", "0"]),
+        ):
+            rows = []
+            observe_public = partial(
+                observe_route, args=("call", name, json.dumps(args)), stdin=None,
+                expected=expected, normalize=str.splitlines, observations=rows)
+            private, renamed = probe.relocation_probe_batch(
+                ROOT, [private_rename, combined], observe=observe_public)
+            self.assertEqual(len(rows), 3)
+            self.assertEqual([private["baseline_reused"], renamed["baseline_reused"]], [False, True])
+            for receipt, reference in ((private, trials["rename"]), (renamed, completion_rename)):
+                self.assertIs(receipt["candidate_attempted"], True, receipt)
+                for key in ("baseline_snapshot_sha256", "candidate_snapshot_sha256"):
+                    self.assertEqual(receipt[key], reference[key])
+            self.assertEqual(private["baseline_sha256"], renamed["baseline_sha256"])
+            self.assertEqual(renamed["error_type"], "ChildProcessError")
+            self.assertEqual(rows[-1].stdout, "")
+            self.assertIn(f"no function {name!r}", rows[-1].stderr)
+            self.assertNotIn("Traceback", rows[-1].stderr)
+            public_calls[name] = {"private_rename": private, "public_name_rename": renamed,
+                                  "classification": "declared_public_name_contract"}
+            public_exits.append([row.returncode for row in rows])
+            public_statuses.append([private["status"], renamed["status"]])
+
+        facts = {"public_exits": public_exits, "public_statuses": public_statuses,
+                 "exits": [r.returncode for r in executions[:-1]],
                  "statuses": [r["status"] for r in trials.values()],
                  "calc_exits": [r.returncode for r in calc_executions[:-1]],
                  "calc_status": calc_receipt["status"],
@@ -500,6 +533,10 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             "rename_exits": {"col": "rename_exits", "op": "sequence_equals", "value": [0, 0, 0]},
             "rename_effects": {"col": "rename_statuses", "op": "sequence_equals",
                                "value": ["pass", "pass", "pass"]},
+            "public_exits": {"col": "public_exits", "op": "sequence_equals",
+                             "value": [[0, 0, 1], [0, 0, 1]]},
+            "public_effects": {"col": "public_statuses", "op": "sequence_equals",
+                               "value": [["pass", "relocated_failed"], ["pass", "relocated_failed"]]},
             "all_survive": {"col": "statuses", "op": "set_equals", "value": ["pass"]},
             "unknown": {"col": "other_routes", "op": "==", "value": True},
         }
@@ -508,13 +545,14 @@ class TestLiveWorkflowFleet(unittest.TestCase):
                                     "calc_exits": True, "calc_required": True, "calc_effects": True, "unknown": None,
                                     "argument_exits": True, "argument_effects": True,
                                     "calc_callers": True, "calculate_callers": True,
-                                    "rename_exits": True, "rename_effects": True})
+                                    "rename_exits": True, "rename_effects": True,
+                                    "public_exits": True, "public_effects": True})
         self.assertEqual(len(executions), 7)
         print("OLNM_COMPLETION_EVIDENCE " + json.dumps({
             "dependencies": report, "graph": graph, "trials": trials, "calc_contract": calc_receipt,
             "argument_contracts": argument_receipts, "stdin_contracts": calc_receipts,
             "combined_rename": dict(zip(("completion", "stdin", "arguments"), renames, strict=True)),
-            "facts": facts, "verdicts": verdicts,
+            "public_calls": public_calls, "facts": facts, "verdicts": verdicts,
         }, sort_keys=True), flush=True)
 
     def test_parent_fleet_query_via_olnm(self):
