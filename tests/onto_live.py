@@ -344,7 +344,7 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         return report
 
     def test_completion_dependencies_and_component_mutations(self):
-        """Distinguish repeated call sites from repeated work in one invocation."""
+        """Verify single completion dispatch and route-specific deletion contracts."""
         import inspect
         import olnm
 
@@ -369,9 +369,8 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         report = evaluate("onto", ("dependencies", "-", "--relation", "calls"), graph)
         helper = "_yourself_completion"
         self.assertIsNone(report["cycle"])
-        # Three mutually exclusive routes (yourself, olnm yourself and olnm run yourself).
-        self.assertEqual(report["duplicates"], [
-            {"source": "_completion", "target": helper, "count": 3}])
+        # Three mutually exclusive routes share one lexical dispatch.
+        self.assertEqual(report["duplicates"], [])
         self.assertEqual(report["redundant"], [{"source": "main", "target": "build_parser",
                                                "path": ["main", "_completion", "build_parser"]}])
 
