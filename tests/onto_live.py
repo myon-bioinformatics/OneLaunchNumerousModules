@@ -376,28 +376,37 @@ class TestLiveWorkflowFleet(unittest.TestCase):
 
         executions = []
 
-        def observe(workspace, paths):
+        from functools import partial
+
+        def observe_route(workspace, paths, *, args, stdin, expected, normalize, observations):
             source = paths["olnm.py"]
             env = dict(self.env, HOME=str(workspace), OLNM_HOME=str(workspace / "state"),
                        DIAL_FILE=str(workspace / "dial"))
-            result = run_cli(source, "complete", "--", "olnm", "run", "yourself", "--format", "",
-                             cwd=workspace, env=env, python_options=("-I", "-S", "-B"), timeout=15)
-            executions.append(result)
+            result = run_cli(source, *args, cwd=workspace, env=env, stdin=stdin,
+                             python_options=("-I", "-S", "-B"), timeout=15)
+            observations.append(result)
             self.assertTrue(result.executed and not result.timed_out and not result.output_limited)
             self.assertEqual([p for p in workspace.rglob("*") if p.is_file()], [source])
             if result.returncode:
                 raise ChildProcessError(result.returncode)
             self.assertEqual(result.stderr, "")
-            self.assertEqual(result.stdout.splitlines(), ["json", "markdown", "text"])
+            self.assertEqual(normalize(result.stdout), expected)
             return result.stdout.encode()
 
+        observe = partial(observe_route, args=("complete", "--", "olnm", "run", "yourself", "--format", ""),
+                          stdin=None, expected=["json", "markdown", "text"],
+                          normalize=str.splitlines, observations=executions)
         same = {"olnm.py": "olnm.py"}
-        receipts = probe.relocation_probe_batch(ROOT, [
+        combined = {"files": same, "python_renames": {"olnm.py": {
+            helper: "_mutation_completion", "calc": "_mutation_stdin_calc",
+            "calculate": "_mutation_argument_calc"}}}
+        *receipts, completion_rename = probe.relocation_probe_batch(ROOT, [
             {"files": {"olnm.py": "移設 先/tool.py"}},
             {"files": same, "python_renames": {"olnm.py": {helper: "_format_hints"}}},
             {"files": same, "python_deletions": {"olnm.py": ["calc"]}},
             {"files": same, "python_deletions": {"olnm.py": ["calculate"]}},
             {"files": same, "python_deletions": {"olnm.py": [helper]}},
+            combined,
         ], observe=observe)
         self.assertEqual([r["baseline_reused"] for r in receipts], [False, True, True, True, True])
         trials = dict(zip(("move", "rename", "remove_calc", "remove_calculate", "remove"),
@@ -408,51 +417,37 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             self.assertEqual(receipt["baseline_snapshot_sha256"], trials["move"]["baseline_snapshot_sha256"])
             self.assertEqual(receipt["baseline_sha256"], trials["move"]["baseline_sha256"])
         self.assertEqual(trials["remove"]["error_type"], "ChildProcessError")
-        self.assertIn("NameError", executions[-1].stderr)
-        self.assertIn(helper, executions[-1].stderr)
+        self.assertRegex(executions[-2].stderr.splitlines()[-1],
+                         r"^NameError: name '_yourself_completion' is not defined\b")
         # A deletion surviving completion is not a globally removable API.
         # Observe the separate calculator contract with its own baseline.
         calc_executions = []
         argument_executions = []
 
-        def observe_calculator(workspace, paths, *, args, stdin, expected, observations):
-            source = paths["olnm.py"]
-            env = dict(self.env, HOME=str(workspace), OLNM_HOME=str(workspace / "state"),
-                       DIAL_FILE=str(workspace / "dial"))
-            result = run_cli(source, "calc", *args, cwd=workspace, env=env, stdin=stdin,
-                             python_options=("-I", "-S", "-B"), timeout=15)
-            observations.append(result)
-            self.assertTrue(result.executed and not result.timed_out and not result.output_limited)
-            self.assertEqual([p for p in workspace.rglob("*") if p.is_file()], [source])
-            if result.returncode:
-                raise ChildProcessError(result.returncode)
-            self.assertEqual(result.stderr, "")
-            self.assertEqual(result.stdout.strip(), expected)
-            return result.stdout.encode()
-
-        from functools import partial
-        observe_calc = partial(observe_calculator, args=(), stdin="sqrt(81)\n",
-                               expected="9.0", observations=calc_executions)
+        observe_calc = partial(observe_route, args=("calc",), stdin="sqrt(81)\n",
+                               expected="9.0", normalize=str.strip, observations=calc_executions)
         deletion_names = ("calc", "calculate", helper)
         deletion_trials = [{"files": same, "python_deletions": {"olnm.py": [name]}}
                            for name in deletion_names]
-        calc_receipts = probe.relocation_probe_batch(ROOT, deletion_trials, observe=observe_calc)
+        *calc_receipts, calc_rename = probe.relocation_probe_batch(
+            ROOT, [*deletion_trials, combined], observe=observe_calc)
         self.assertEqual(len(calc_receipts), 3)
         calc_receipt = calc_receipts[0]
         self.assertEqual(calc_receipt["error_type"], "ChildProcessError")
-        self.assertEqual(len(calc_executions), 4)
-        self.assertIn("NameError", calc_executions[1].stderr)
-        self.assertIn("calc", calc_executions[1].stderr)
+        self.assertEqual(len(calc_executions), 5)
+        self.assertRegex(calc_executions[1].stderr.splitlines()[-1],
+                         r"^NameError: name 'calc' is not defined\b")
         # The argument route has a different arithmetic contract and baseline.
-        # Reuse that baseline for two independent deletions, not the stdin baseline.
-        observe_arguments = partial(observe_calculator, args=("6", "mul", "7"), stdin=None,
-                                    expected="42", observations=argument_executions)
-        argument_receipts = probe.relocation_probe_batch(ROOT, deletion_trials, observe=observe_arguments)
+        # Reuse its own baseline, not the stdin baseline.
+        observe_arguments = partial(observe_route, args=("calc", "6", "mul", "7"), stdin=None,
+                                    expected="42", normalize=str.strip, observations=argument_executions)
+        *argument_receipts, argument_rename = probe.relocation_probe_batch(
+            ROOT, [*deletion_trials, combined], observe=observe_arguments)
         self.assertEqual(len(argument_receipts), 3)
         self.assertEqual(argument_receipts[1]["error_type"], "ChildProcessError")
-        self.assertEqual(len(argument_executions), 4)
-        self.assertIn("NameError", argument_executions[2].stderr)
-        self.assertIn("calculate", argument_executions[2].stderr)
+        self.assertEqual(len(argument_executions), 5)
+        self.assertRegex(argument_executions[2].stderr.splitlines()[-1],
+                         r"^NameError: name 'calculate' is not defined\b")
 
         completion_deletions = [trials[key] for key in ("remove_calc", "remove_calculate", "remove")]
         for route in (calc_receipts, argument_receipts):
@@ -467,12 +462,25 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self.assertEqual(len({completion_deletions[0]["baseline_sha256"],
                               calc_receipts[0]["baseline_sha256"],
                               argument_receipts[0]["baseline_sha256"]}), 3)
-        facts = {"exits": [r.returncode for r in executions],
+        renames = (completion_rename, calc_rename, argument_rename)
+        for receipt, baseline in zip(renames, (receipts[0], calc_receipts[0], argument_receipts[0]), strict=True):
+            self.assertIs(receipt["baseline_reused"], True)
+            self.assertIs(receipt["candidate_attempted"], True)
+            for key in ("baseline_snapshot_sha256", "baseline_sha256"):
+                self.assertEqual(receipt[key], baseline[key])
+            self.assertNotEqual(receipt["candidate_snapshot_sha256"], receipt["baseline_snapshot_sha256"])
+        self.assertEqual(len({r["candidate_snapshot_sha256"] for r in renames}), 1)
+        self.assertNotIn(completion_rename["candidate_snapshot_sha256"],
+                         {r["candidate_snapshot_sha256"] for r in completion_deletions})
+        facts = {"exits": [r.returncode for r in executions[:-1]],
                  "statuses": [r["status"] for r in trials.values()],
-                 "calc_exits": [r.returncode for r in calc_executions],
+                 "calc_exits": [r.returncode for r in calc_executions[:-1]],
                  "calc_status": calc_receipt["status"],
                  "calc_statuses": [r["status"] for r in calc_receipts],
-                 "argument_exits": [r.returncode for r in argument_executions],
+                 "argument_exits": [r.returncode for r in argument_executions[:-1]],
+                 "rename_exits": [rows[-1].returncode for rows in
+                                  (executions, calc_executions, argument_executions)],
+                 "rename_statuses": [r["status"] for r in renames],
                  "argument_statuses": [r["status"] for r in argument_receipts],
                  "calc_callers": [edge["source"] for edge in graph["edges"] if edge["target"] == "calc"],
                  "calculate_callers": [edge["source"] for edge in graph["edges"] if edge["target"] == "calculate"]}
@@ -489,6 +497,9 @@ class TestLiveWorkflowFleet(unittest.TestCase):
                                  "value": ["pass", "deletion_failed", "pass"]},
             "calc_callers": {"col": "calc_callers", "op": "sequence_equals", "value": ["main"]},
             "calculate_callers": {"col": "calculate_callers", "op": "sequence_equals", "value": ["main"]},
+            "rename_exits": {"col": "rename_exits", "op": "sequence_equals", "value": [0, 0, 0]},
+            "rename_effects": {"col": "rename_statuses", "op": "sequence_equals",
+                               "value": ["pass", "pass", "pass"]},
             "all_survive": {"col": "statuses", "op": "set_equals", "value": ["pass"]},
             "unknown": {"col": "other_routes", "op": "==", "value": True},
         }
@@ -496,11 +507,13 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         self.assertEqual(verdicts, {"exact": True, "effects": True, "all_survive": False,
                                     "calc_exits": True, "calc_required": True, "calc_effects": True, "unknown": None,
                                     "argument_exits": True, "argument_effects": True,
-                                    "calc_callers": True, "calculate_callers": True})
-        self.assertEqual(len(executions), 6)
+                                    "calc_callers": True, "calculate_callers": True,
+                                    "rename_exits": True, "rename_effects": True})
+        self.assertEqual(len(executions), 7)
         print("OLNM_COMPLETION_EVIDENCE " + json.dumps({
             "dependencies": report, "graph": graph, "trials": trials, "calc_contract": calc_receipt,
             "argument_contracts": argument_receipts, "stdin_contracts": calc_receipts,
+            "combined_rename": dict(zip(("completion", "stdin", "arguments"), renames, strict=True)),
             "facts": facts, "verdicts": verdicts,
         }, sort_keys=True), flush=True)
 
