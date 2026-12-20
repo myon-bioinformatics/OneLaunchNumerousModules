@@ -201,8 +201,18 @@ jobs:
       - name: Restore xprobe's existing locked reader tools
         if: github.event_name != 'push'
         run: npm ci --prefix .olnm-live/xprobe/tests/js --no-audit --no-fund
-      # The live audit consumes the completed native JUnit report. The long files join first: they
-      # finish last, so both reports are normally written even when one of the two fails this job.
+      # Only the EoRR digest consumes ordinary JUnit; overlap the other eight live tests.
+      # Keep the original single skipped-audit invocation on push.
+      - name: Audit independent OLNM workflow fleet
+        id: fleet-audit-independent
+        if: github.event_name != 'push'
+        background: true
+        env:
+          OLNM_FLEET_AUDIT: '1'
+          GH_TOKEN: ${{ github.token }}
+          NODE_PATH: ${{ github.workspace }}/.olnm-live/xprobe/tests/js/node_modules
+        run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests/onto_live.py --deselect=tests/onto_live.py::TestLiveOnto --deselect=tests/onto_live.py::TestLiveWorkflowFleet::test_real_erroroadrunner_retry_via_olnm_with_warm_tool_cache --junitxml=reports/onto-independent.xml -o junit_logging=out-err
+      # Only the report consumer must wait for both ordinary lanes.
       - wait: shell-tests-long
       - wait: shell-tests
       - name: Audit OLNM workflow fleet after ordinary JUnit
@@ -210,10 +220,9 @@ jobs:
           OLNM_FLEET_AUDIT: ${{ github.event_name != 'push' && '1' || '0' }}
           GH_TOKEN: ${{ github.token }}
           NODE_PATH: ${{ github.workspace }}/.olnm-live/xprobe/tests/js/node_modules
-        run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q tests/onto_live.py --deselect=tests/onto_live.py::TestLiveOnto --junitxml=reports/onto-live.xml -o junit_logging=out-err
-      # Neither audit nor smoke consumes the other's results. The native wait always runs,
-      # including on failure, before collecting the raw JUnit files.
-      - wait: onto-smoke
+        run: uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q ${{ github.event_name != 'push' && 'tests/onto_live.py::TestLiveWorkflowFleet::test_real_erroroadrunner_retry_via_olnm_with_warm_tool_cache' || 'tests/onto_live.py --deselect=tests/onto_live.py::TestLiveOnto' }} --junitxml=reports/onto-live.xml -o junit_logging=out-err
+      # Join active background producers even on failure before uploading their raw reports.
+      - wait-all:
 
       - name: Preserve raw JUnit (including failed tests)
         if: ${{ !cancelled() }}
@@ -254,7 +263,7 @@ jobs:
     with:
       producer-failed: ${{ contains(needs.*.result, 'failure') }}
       commit-sha: ${{ github.sha }}
-      expected-reports: '["junit-py3.x/junit.xml","junit-py3.x/junit-long.xml","junit-py3.x/onto-live.xml","junit-py3.x/onto-smoke.xml"]'
+      expected-reports: ${{ github.event_name != 'push' && '["junit-py3.x/junit.xml","junit-py3.x/junit-long.xml","junit-py3.x/onto-live.xml","junit-py3.x/onto-smoke.xml","junit-py3.x/onto-independent.xml"]' || '["junit-py3.x/junit.xml","junit-py3.x/junit-long.xml","junit-py3.x/onto-live.xml","junit-py3.x/onto-smoke.xml"]' }}
       artifact-pattern: "junit-py*"
       transport-artifacts: ${{ needs.heartbeat.result != 'skipped' && '["repo-heartbeat/repo-heartbeat.json"]' || '[]' }}
       output-artifact: failure-identity
