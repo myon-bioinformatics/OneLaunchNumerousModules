@@ -767,9 +767,19 @@ class TestBundledYourself(unittest.TestCase):
             self.assertEqual(json.loads(result.stdout)['schema_version'],1)
 
     def test_default_completion_uses_upstream_declarations(self):
-        for words in [['yourself','--fo'],['olnm','yourself','--fo'],['olnm','run','yourself','--fo']]:
-            self.assertEqual(olnm._completion(words),['--format'])
-        self.assertEqual(olnm._completion(['yourself','--format','']),['json','markdown','text'])
+        for route in (["yourself"], ["olnm", "yourself"], ["olnm", "run", "yourself"]):
+            for tail, expected in ((["--fo"], ["--format"]),
+                                   (["--format", ""], ["json", "markdown", "text"])):
+                with self.subTest(route=route, tail=tail), mock.patch.object(
+                        olnm, "_yourself_completion", wraps=olnm._yourself_completion) as dispatch:
+                    self.assertEqual(olnm._completion(route + tail), expected)
+                    dispatch.assert_called_once_with(tail)
+        with mock.patch.object(olnm, "_yourself_completion", wraps=olnm._yourself_completion) as dispatch:
+            self.assertEqual(olnm._completion(["yourself"]), olnm._completion(["yourself", ""]))
+            self.assertEqual(dispatch.call_args_list, [mock.call([""]), mock.call([""])])
+        with mock.patch.object(olnm, "_yourself_completion", side_effect=AssertionError("premature dispatch")):
+            self.assertEqual(olnm._completion(["olnm", "yourself"]), ["yourself"])
+            self.assertEqual(olnm._completion(["olnm", "run", "yourself"]), ["yourself"])
         self.assertIn('yourself',olnm.names())
         self.assertIn('yourself',olnm.public())
 
