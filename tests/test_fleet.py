@@ -63,7 +63,7 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertEqual(job.count(pytest + "tests --junitxml=reports/junit.xml "
                                    + " ".join("--ignore=" + name for name in long_files) + "\n"), 1)
         self.assertEqual(job.count(pytest + " ".join(long_files) + " --junitxml=reports/junit-long.xml\n"), 1)
-        self.assertEqual(job.count(pytest), 4)  # two ordinary lanes, provider smoke, fleet audit
+        self.assertEqual(job.count(pytest), 5)  # two ordinary lanes, smoke, independent audit, digest
         self.assertEqual(job.count("--ignore="), len(long_files))
         for name in long_files:
             self.assertTrue((ROOT / name).is_file(), name)
@@ -128,24 +128,40 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         job = fleet.workflow_job(ROOT, "test")
         pytest = "uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q "
         smoke_command = pytest + "tests/onto_live.py::TestLiveOnto --junitxml=reports/onto-smoke.xml"
-        audit_command = pytest + "tests/onto_live.py --deselect=tests/onto_live.py::TestLiveOnto --junitxml=reports/onto-live.xml"
+        all_audit = "tests/onto_live.py --deselect=tests/onto_live.py::TestLiveOnto"
+        digest = ("tests/onto_live.py::TestLiveWorkflowFleet::"
+                  "test_real_erroroadrunner_retry_via_olnm_with_warm_tool_cache")
+        independent_command = (pytest + all_audit + " --deselect=" + digest
+                               + " --junitxml=reports/onto-independent.xml")
+        audit_command = (pytest + "${{ github.event_name != 'push' && '" + digest
+                         + "' || '" + all_audit + "' }} --junitxml=reports/onto-live.xml")
         self.assertEqual(job.count(smoke_command), 1)
         self.assertEqual(job.count(audit_command), 1)
+        self.assertEqual(job.count(independent_command), 1)
+        self.assertEqual(job.count("id: fleet-audit-independent"), 1)
         smoke = job.index("id: onto-smoke")
         checkout = job.index("name: Checkout verified NagoyAction")
         join_shell = job.index("- wait: shell-tests\n")
         audit = job.index(audit_command)
-        join_smoke = job.index("- wait: onto-smoke\n")
+        independent = job.index("id: fleet-audit-independent")
+        join_all = job.index("- wait-all:\n")
         upload = job.index("name: Preserve raw JUnit (including failed tests)")
         self.assertLess(job.index("- wait: install-zsh"), smoke)
         self.assertLess(smoke, checkout)
         self.assertIn("background: true", job[smoke:checkout])
         self.assertNotIn("if:", job[smoke:checkout])
-        self.assertLess(checkout, join_shell)
+        self.assertLess(checkout, independent)
+        self.assertLess(job.index("npm ci --prefix .olnm-live/xprobe/tests/js"), independent)
+        self.assertLess(independent, job.index("- wait: shell-tests-long\n"))
+        self.assertLess(independent, join_shell)
+        independent_step = job[independent:job.index("- wait: shell-tests-long\n")]
+        self.assertIn("background: true", independent_step)
+        self.assertIn("if: github.event_name != 'push'", independent_step)
+        self.assertIn("OLNM_FLEET_AUDIT: '1'", independent_step)
         self.assertLess(join_shell, audit)
-        self.assertLess(audit, join_smoke)
-        self.assertLess(join_smoke, upload)
-        self.assertEqual(job.count("- wait: onto-smoke\n"), 1)
+        self.assertLess(audit, join_all)
+        self.assertLess(join_all, upload)
+        self.assertEqual(job.count("- wait-all:\n"), 1)
         self.assertNotIn("check_pipe()", job)
         self.assertNotIn("python -c ", job)
         self.assertNotIn("sudo apt-get", job)
@@ -159,6 +175,10 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         collector = fleet.workflow_job(ROOT, "failure-identity")
         self.assertIn("junit-py3.x/onto-live.xml", collector)
         self.assertIn("junit-py3.x/onto-smoke.xml", collector)
+        base_reports = '["junit-py3.x/junit.xml","junit-py3.x/junit-long.xml","junit-py3.x/onto-live.xml","junit-py3.x/onto-smoke.xml"]'
+        full_reports = '["junit-py3.x/junit.xml","junit-py3.x/junit-long.xml","junit-py3.x/onto-live.xml","junit-py3.x/onto-smoke.xml","junit-py3.x/onto-independent.xml"]'
+        self.assertIn("expected-reports: ${{ github.event_name != 'push' && '"
+                      + full_reports + "' || '" + base_reports + "' }}", collector)
         self.assertIn("OLNM_FLEET_AUDIT:", job)
         self.assertIn("npm ci --prefix .olnm-live/xprobe/tests/js --no-audit --no-fund", job)
         self.assertNotIn("workflow_dispatch:", job)
