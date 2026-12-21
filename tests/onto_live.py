@@ -478,6 +478,12 @@ class TestLiveWorkflowFleet(unittest.TestCase):
         public_calls = {}
         public_exits = []
         public_statuses = []
+        public_names = ("calc", "calculate")
+        single_renames = [
+            {"files": same, "python_renames": {"olnm.py": {name: combined["python_renames"]["olnm.py"][name]}}}
+            for name in public_names
+        ]
+        single_snapshots = None
         for name, args, expected in (
             ("calc", ("sqrt(81)",), ["9.0"]),
             ("calculate", ("6", "mul", "7"), ["42", "0"]),
@@ -486,23 +492,35 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             observe_public = partial(
                 observe_route, args=("call", name, json.dumps(args)), stdin=None,
                 expected=expected, normalize=str.splitlines, observations=rows)
-            private, renamed = probe.relocation_probe_batch(
-                ROOT, [private_rename, combined], observe=observe_public)
-            self.assertEqual(len(rows), 3)
-            self.assertEqual([private["baseline_reused"], renamed["baseline_reused"]], [False, True])
-            for receipt, reference in ((private, trials["rename"]), (renamed, completion_rename)):
+            private, *singles, renamed = probe.relocation_probe_batch(
+                ROOT, [private_rename, *single_renames, combined], observe=observe_public)
+            candidates = (private, *singles, renamed)
+            self.assertEqual(len(rows), 5)
+            self.assertEqual([r["baseline_reused"] for r in candidates], [False, True, True, True])
+            for receipt in candidates:
                 self.assertIs(receipt["candidate_attempted"], True, receipt)
-                for key in ("baseline_snapshot_sha256", "candidate_snapshot_sha256"):
-                    self.assertEqual(receipt[key], reference[key])
-            self.assertEqual(private["baseline_sha256"], renamed["baseline_sha256"])
-            self.assertEqual(renamed["error_type"], "ChildProcessError")
-            self.assertEqual(rows[-1].stdout, "")
-            self.assertIn(f"no function {name!r}", rows[-1].stderr)
-            self.assertNotIn("Traceback", rows[-1].stderr)
+                self.assertEqual(receipt["baseline_snapshot_sha256"], trials["rename"]["baseline_snapshot_sha256"])
+                self.assertEqual(receipt["baseline_sha256"], private["baseline_sha256"])
+                self.assertNotEqual(receipt["candidate_snapshot_sha256"], receipt["baseline_snapshot_sha256"])
+            for receipt, reference in ((private, trials["rename"]), (renamed, completion_rename)):
+                self.assertEqual(receipt["candidate_snapshot_sha256"], reference["candidate_snapshot_sha256"])
+            snapshots = tuple(r["candidate_snapshot_sha256"] for r in singles)
+            self.assertEqual(len({r["candidate_snapshot_sha256"] for r in candidates}), 4)
+            if single_snapshots is None:
+                single_snapshots = snapshots
+            else:
+                self.assertEqual(snapshots, single_snapshots)
+            targeted = public_names.index(name)
+            for receipt, row in ((singles[targeted], rows[2 + targeted]), (renamed, rows[-1])):
+                self.assertEqual(receipt["error_type"], "ChildProcessError")
+                self.assertEqual(row.stdout, "")
+                self.assertIn(f"no function {name!r}", row.stderr)
+                self.assertNotIn("Traceback", row.stderr)
             public_calls[name] = {"private_rename": private, "public_name_rename": renamed,
+                                  "single_name_renames": dict(zip(public_names, singles, strict=True)),
                                   "classification": "declared_public_name_contract"}
             public_exits.append([row.returncode for row in rows])
-            public_statuses.append([private["status"], renamed["status"]])
+            public_statuses.append([r["status"] for r in candidates])
 
         facts = {"public_exits": public_exits, "public_statuses": public_statuses,
                  "exits": [r.returncode for r in executions[:-1]],
@@ -534,9 +552,10 @@ class TestLiveWorkflowFleet(unittest.TestCase):
             "rename_effects": {"col": "rename_statuses", "op": "sequence_equals",
                                "value": ["pass", "pass", "pass"]},
             "public_exits": {"col": "public_exits", "op": "sequence_equals",
-                             "value": [[0, 0, 1], [0, 0, 1]]},
+                             "value": [[0, 0, 1, 0, 1], [0, 0, 0, 1, 1]]},
             "public_effects": {"col": "public_statuses", "op": "sequence_equals",
-                               "value": [["pass", "relocated_failed"], ["pass", "relocated_failed"]]},
+                               "value": [["pass", "relocated_failed", "pass", "relocated_failed"],
+                                         ["pass", "pass", "relocated_failed", "relocated_failed"]]},
             "all_survive": {"col": "statuses", "op": "set_equals", "value": ["pass"]},
             "unknown": {"col": "other_routes", "op": "==", "value": True},
         }
