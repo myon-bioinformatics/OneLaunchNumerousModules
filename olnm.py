@@ -1557,7 +1557,7 @@ def build_parser() -> argparse.ArgumentParser:
                       epilog=_NAGOYA_HINT["hub"], formatter_class=argparse.RawDescriptionHelpFormatter)
     s.add_argument("sub", choices=HUB_SUBS, metavar="sub", help=" | ".join(HUB_SUBS) + "; nagoyaction hub SUB --help for the rest")
     s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ the rest, passed to nagoyaction hub SUB")
-    s = sp.add_parser("actionlint", help="🔍 lint .github/workflows → nagoyaction actionlint (best effort without GitHub; --strict, --all)",
+    s = sp.add_parser("actionlint", help="🔍 lint .github/workflows → nagoyaction actionlint (best effort without GitHub; --strict, --rfp)",
                       epilog=_NAGOYA_HINT["actionlint"], formatter_class=argparse.RawDescriptionHelpFormatter)
     s.add_argument("args", nargs=argparse.REMAINDER,help="➡️ passed to nagoyaction actionlint")
     s = sp.add_parser("nagoyaction", help="forward pipeline and CI arguments to the existing NagoyAction",
