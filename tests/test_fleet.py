@@ -112,6 +112,72 @@ class SharedJUnitHandoffTests(unittest.TestCase):
             self.assertIn(expected, collector)
         self.assertNotIn(": write", collector)
 
+    def _assert_sentinel_gate(self, job):
+        # 🐺 Err-o-RoadRunner watches the one long-file run; 🎭 NagoyAction gates the declared propositions on its observation.
+        deps, facts = ".olnm-live/sentinel", "build/sentinel/sentinel-facts.json"
+        python = "uv run --no-project --python 3.15 python -S"
+        suite = ("uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q "
+                 "tests/test_input_assistance.py tests/test_docs.py --junitxml=reports/junit-long.xml")
+        observed = "        if: ${{ !cancelled() && hashFiles('build/sentinel/sentinel-facts.json') != '' }}"
+        steps = job.split("\n      - ")
+        run = next(i for i, step in enumerate(steps) if "          " + suite in step.splitlines())
+        folded = lambda step: " ".join(line.strip() for line in step.split("        run: >-\n", 1)[1].splitlines() if line.startswith("          "))
+        self.assertEqual(folded(steps[run]), (  # default --exit-mode child: the step's exit code is pytest's
+            f"{python} {deps}/erroroadrunner/erroroadrunner.py run --timeout 300 --summary"
+            f" --junit reports/junit-long.xml --report-json build/sentinel/sentinel.json --facts-json {facts}"
+            ' --require "finishes=timed_out == false" --require "not_hung=hung == false"'
+            f' --expect "keeps_talking=longest_silence_seconds < 120" -- {suite}'))
+        for expected in ("        id: shell-tests-long", "        background: true", "          OLNM_TEST_UV: '1'"):
+            self.assertIn(expected, steps[run].splitlines())
+        joined = next(i for i, step in enumerate(steps) if step.split("\n", 1)[0] == "wait: shell-tests-long")
+        self.assertLess(run, joined)  # the observation is complete before it is judged
+        gate, keep = steps[joined + 1], steps[joined + 2]
+        self.assertIn(observed, gate.splitlines())
+        self.assertNotIn("continue-on-error", gate)
+        self.assertEqual(folded(gate), (
+            f"{python} {deps}/nagoyaction/nagoyaction.py role-report {facts} --observation run={facts}"
+            ' --scope "${{ github.run_id }}/attempt-${{ github.run_attempt }}/py3.15-long"'
+            f" --onto-source {deps}/onto/onto.py --pyth-source {deps}/pythdragoras/pythlib/conditions.py"
+            f" --saka-source {deps}/sakanalytics/sakalib/metrics.py --report build/sentinel/role-report.json"))
+        # Not junit-py* and not under reports/: the collector's expected reports stay exact.
+        for expected in ("uses: actions/upload-artifact@", observed.strip(), "          name: sentinel-py3.x-long",
+                         "          path: build/sentinel/", "          if-no-files-found: error", "          retention-days: 14"):
+            self.assertIn(expected, keep)
+        providers = {}
+        for step in steps[:run]:
+            if f"          path: {deps}/" in step:
+                providers[step.split("          repository: ", 1)[1].splitlines()[0]] = step
+        self.assertEqual(sorted(providers), [f"myon-bioinformatics/{name}" for name in (
+            "Err-o-RoadRunner", "NagoyAction", "ONTO", "PythDRagoras", "SakAnalytics")])
+        for step in providers.values():  # 🔁 own sources follow main; only the files the two commands load
+            for expected in ("          ref: main", "          sparse-checkout: |", "          sparse-checkout-cone-mode: false",
+                             "          persist-credentials: false"):
+                self.assertIn(expected, step.splitlines())
+            self.assertNotIn("        if:", step)
+
+    def test_long_files_run_under_the_sentinel_and_its_propositions_gate_the_job(self):
+        job = fleet.workflow_job(ROOT, "test")
+        self._assert_sentinel_gate(job)
+        self.assertIn("build/", (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines())
+        self.assertIn('artifact-pattern: "junit-py*"', fleet.workflow_job(ROOT, "failure-identity"))
+        gate_if = ("      - name: Gate the long test observation on its declared propositions\n"
+                   "        if: ${{ !cancelled() && hashFiles('build/sentinel/sentinel-facts.json') != '' }}")
+        for old, new in (
+                (' --require "not_hung=hung == false"', ""),
+                ("run --timeout 300 --summary", "run --timeout 300 --summary --exit-mode signal"),
+                (gate_if, gate_if + "\n        continue-on-error: true"),
+                ("--observation run=build/sentinel/sentinel-facts.json", "--observation run=build/other.json"),
+                ("name: sentinel-py3.x-long", "name: junit-py3.x-sentinel"),
+                ("path: build/sentinel/\n", "path: reports/\n"),
+                ("--junitxml=reports/junit-long.xml\n", "--junitxml=reports/junit-long.xml || true\n"),
+                ("      - wait: shell-tests-long\n      # 🎭", "      # 🎭"),
+                ("repository: myon-bioinformatics/PythDRagoras\n          ref: main", "repository: myon-bioinformatics/PythDRagoras\n          ref: v1")):
+            with self.subTest(broken=new or old):
+                mutated = job.replace(old, new)
+                self.assertNotEqual(job, mutated)
+                with self.assertRaises((AssertionError, StopIteration)):
+                    self._assert_sentinel_gate(mutated)
+
     def test_own_heartbeat_files_on_schedule_and_travels_with_the_handoff(self):
         job = fleet.workflow_job(ROOT, "heartbeat")
         self.assertIn("if: github.event.schedule == '37 21 * * *' || github.event_name == 'pull_request'", job)
