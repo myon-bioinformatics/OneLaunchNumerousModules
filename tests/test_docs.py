@@ -231,25 +231,29 @@ class TestUvLifecycle(IsolatedInvocation):
 # ─── 🌐 Pages artifact ───
 
 class PagesGuideTests(unittest.TestCase):
-    """📖 The front page is the PySaiyanWeBoo guide built from docs/guide.page.json (no hand-written HTML, no favicon copies)."""
+    """📖 The front page is the PySaiyanWeBoo guide built from docs/guide.page.toon (no hand-written HTML, no favicon copies)."""
 
     def test_the_guide_is_built_from_data_at_the_root(self):
         workflow = (ROOT / '.github/workflows/pages.yml').read_text(encoding='utf-8')
         self.assertIn('artifact_path: _site', workflow)
-        self.assertIn('guide_page: docs/guide.page.json', workflow)
+        self.assertIn('guide_page: docs/guide.page.toon', workflow)
         self.assertIn('guide_brand: OneLaunchNumerousModules', workflow)   # ♻️ icon and favicon from CaChereCyCle
         self.assertNotIn('guide_dir', workflow)
-        self.assertEqual(sorted(p.name for p in (ROOT / 'docs').iterdir()), ['guide.page.json'])
+        self.assertEqual(sorted(p.name for p in (ROOT / 'docs').iterdir()), ['guide.page.toon'])
 
     def test_the_verification_tab_keeps_every_way_to_run_it(self):
-        spec = json.loads((ROOT / 'docs/guide.page.json').read_text(encoding='utf-8'))
-        tabs = next(b for b in spec['blocks'] if b['type'] == 'tabs')['tabs']
-        self.assertEqual(tabs[0]['label'], '🔬 検証ガイド')
-        runbook = next(b for b in tabs[0]['blocks'] if b['type'] == 'runbook')
-        self.assertEqual([b['runbook']['key'] for b in runbook['books']],
+        # 📜 The guide is TOON (read by PySaiyanWeBoo); these checks read its lines, no codec needed here.
+        text = (ROOT / 'docs/guide.page.toon').read_text(encoding='utf-8')
+        self.assertEqual(re.search(r'tabs\[\d+\]:\n +- label: (.+)', text)[1], '🔬 検証ガイド')
+        self.assertEqual(re.findall(r'^ +key: (olnm/\S+)$', text, re.M),
                          ['olnm/python', 'olnm/uvfile', 'olnm/uvtool', 'olnm/uvproject', 'olnm/node', 'olnm/forge'])
-        self.assertEqual(len(runbook['env']['options']), 4)
-        ran = [s['id'] for b in runbook['books'] for s in b['runbook']['steps'] if s.get('run')]
+        self.assertIn('options[4]{label,note}:', text)
+        ran, step = [], None
+        for line in text.splitlines():
+            if found := re.fullmatch(r' +- id: (\S+)', line):
+                step = found[1]
+            elif line.strip() == 'run: true':
+                ran.append(step)
         self.assertEqual(ran, ['python', 'forge-which'])                    # 🤖 no network, input or OLNM_PY needed
 
 
