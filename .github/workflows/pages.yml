@@ -1,6 +1,6 @@
 name: Pages
 
-# 📖 The parent's reusable workflow builds the 利用・検証ガイド from docs/guide.page.json with PySaiyanWeBoo, like every other
+# 📖 The parent's reusable workflow builds the 利用・検証ガイド from docs/guide.page.toon (TOON) with PySaiyanWeBoo, like every other
 # guide: 🔬 検証ガイド (its 🤖 steps run in CI), 🧩 機能一覧 and 📚 機能全一覧 read from olnm.py; icon and favicon come from
 # CaChereCyCle (guide_brand). Pull requests build it; only main deploys.
 on:
@@ -25,5 +25,5 @@ jobs:
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-pages-static.yml@main
     with:
       artifact_path: _site
-      guide_page: docs/guide.page.json
+      guide_page: docs/guide.page.toon
       guide_brand: OneLaunchNumerousModules
