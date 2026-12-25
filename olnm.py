@@ -951,94 +951,20 @@ def _stdlib_tool(name: str, *args: str) -> int:
     return subprocess.run([executable, *offline, "tool", "run", "--from", source, command, *args], env=env).returncode
 
 
-def onto(*args: str) -> int:
-    """Run the pinned ONTO launcher through uv (exchange adds the RDF extra)."""
-    return _stdlib_tool("onto", *args)
+def _stdlib_command(name: str):
+    """olnm.NAME(*args) for each pinned tool: the same as `olnm NAME ARGS` (a route word selects a MAKIMONO command)."""
+    tool = _STDLIB_TOOLS[name]
+
+    def command(*args: str) -> int:
+        return _stdlib_tool(name, *args)
+
+    command.__name__ = command.__qualname__ = name
+    command.__doc__ = f"Run {tool['repo']}'s pinned {tool['command']} command through uv (OLNM_CHECKOUTS: the checkout's console script)."
+    return command
 
 
-def ontautology(*args: str) -> int:
-    """Run the OnTautoLogy CLI through uv's pinned tool cache (``exchange`` adds its RDF extra)."""
-    return _stdlib_tool("ontautology", *args)
-
-
-def xprobe(*args: str) -> int:
-    """Run the default xprobe command through uv's pinned tool cache."""
-    return _stdlib_tool("xprobe", *args)
-
-
-def cli_args(*args: str) -> int:
-    """Run the default cli_args command through uv's pinned tool cache."""
-    return _stdlib_tool("cli_args", *args)
-
-
-def ghi(*args: str) -> int:
-    """Run the default gh_identity command through uv's pinned tool cache."""
-    return _stdlib_tool("ghi", *args)
-
-
-def markdown(*args: str) -> int:
-    """Run the default md-market stdio command through uv's pinned tool cache."""
-    return _stdlib_tool("markdown", *args)
-
-
-def ascii_artist(*args: str) -> int:
-    """Run the default ascii_artist command through uv's pinned tool cache."""
-    return _stdlib_tool("ascii_artist", *args)
-
-
-def erroroadrunner(*args: str) -> int:
-    """Forward failure diagnosis to the pinned Err-o-RoadRunner CLI."""
-    return _stdlib_tool("erroroadrunner", *args)
-
-
-def makimono(*args: str) -> int:
-    """Delegate to MAKIMONO's existing fixed-SHA CLI."""
-    return _stdlib_tool("makimono", *args)
-
-
-def pythdragoras(*args: str) -> int:
-    """Delegate to PythDRagoras's existing fixed-SHA CLI."""
-    return _stdlib_tool("pythdragoras", *args)
-
-
-def cacherecycle(*args: str) -> int:
-    """Delegate to CaChereCyCle's existing fixed-SHA CLI."""
-    return _stdlib_tool("cacherecycle", *args)
-
-
-def dragowing(*args: str) -> int:
-    """Launch DRAgoWing's pinned dragowing command."""
-    return _stdlib_tool("dragowing", *args)
-
-
-def sakanalytics(*args: str) -> int:
-    """Launch SakAnalytics's pinned sakanalytics command."""
-    return _stdlib_tool("sakanalytics", *args)
-
-
-def topontology(*args: str) -> int:
-    """Launch TopOntoLogy's pinned topontology command."""
-    return _stdlib_tool("topontology", *args)
-
-
-def taxontoy(*args: str) -> int:
-    """Launch TaxOntOy's pinned taxontoy command."""
-    return _stdlib_tool("taxontoy", *args)
-
-
-def blueprobe(*args: str) -> int:
-    """Launch BlueProbe's pinned blueprobe command."""
-    return _stdlib_tool("blueprobe", *args)
-
-
-def evidence_gif(*args: str) -> int:
-    """Launch BrowserTestKit's pinned evidence-gif command."""
-    return _stdlib_tool("evidence_gif", *args)
-
-
-def btk(*args: str) -> int:
-    """Launch BrowserTestKit's pinned btk command."""
-    return _stdlib_tool("btk", *args)
+# One public function per pinned tool: olnm.onto(...), olnm.xprobe(...), olnm.btk(...) and the rest of _STDLIB_TOOLS.
+globals().update({name: _stdlib_command(name) for name in _STDLIB_TOOLS})
 
 
 # Source checkout commands that do not use a pinned uv tool.
