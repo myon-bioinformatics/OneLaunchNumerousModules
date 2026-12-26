@@ -170,7 +170,7 @@ class TestLiveOnto(unittest.TestCase):
             dial = root / "dial"
             env = dict(os.environ, DIAL_FILE=str(dial), OLNM_HOME=str(root / "state"),
                        UV_CACHE_DIR=str(root / "cache"), UV_TOOL_DIR=str(root / "tools"))
-            for key in ("GH_TOKEN", "GITHUB_TOKEN", "UV_OFFLINE", "ONTO_ROOT"):
+            for key in ("GH_TOKEN", "GITHUB_TOKEN", "UV_OFFLINE", "ONTO_ROOT", "OLNM_CHECKOUTS"):
                 env.pop(key, None)
 
             def call(*args, cwd=root, code=0):
@@ -183,9 +183,16 @@ class TestLiveOnto(unittest.TestCase):
             dial.write_text("3\n", encoding="utf-8")
             baseline = call("validate", "--json").json()
             self.assertIs(baseline["ok"], True)
+            # TaxOntOy deliberately reports paths relative to cwd when possible.
+            # Compare physical identity, not the presentation of the receipt.
+            def canonical(report, cwd):
+                item = report["inputs"][0]
+                item["path"] = str((cwd / item["path"]).resolve())
+                return report
+
+            baseline = canonical(baseline, root)
             source = Path(baseline["inputs"][0]["path"])
-            self.assertTrue(source.is_absolute())
-            self.assertTrue(source.resolve().is_relative_to(root))
+            self.assertTrue(source.is_relative_to(root))
             self.assertEqual(source.name, "otl-relations.toon")
             raw = source.read_bytes()
             self.assertEqual(sha256(raw).hexdigest(), baseline["inputs"][0]["sha256"])
@@ -197,15 +204,15 @@ class TestLiveOnto(unittest.TestCase):
             decoy = moved / source.name
             decoy.write_text("{broken", encoding="utf-8")
             dial.write_text("0\n", encoding="utf-8")
-            self.assertEqual(call("validate", "--json").json(), baseline)
-            self.assertEqual(call("validate", "--json", cwd=moved).json(), baseline)
+            self.assertEqual(canonical(call("validate", "--json").json(), root), baseline)
+            self.assertEqual(canonical(call("validate", "--json", cwd=moved).json(), moved), baseline)
             self.assertNotEqual(decoy.read_bytes(), raw)
             # An explicit broken input must not fall back to the shipped table.
             rejected = call("validate", decoy.name, "--json", cwd=moved, code=1)
             self.assertFalse(rejected.stdout.strip())
             self.assertEqual(source.read_bytes(), raw)
             self.assertEqual(decoy.read_text(encoding="utf-8"), "{broken")
-            self.assertEqual(call("validate", "--json", cwd=moved).json(), baseline)
+            self.assertEqual(canonical(call("validate", "--json", cwd=moved).json(), moved), baseline)
 
     def test_pinned_launcher(self):
         with tempfile.TemporaryDirectory(prefix="olnm-pinned-") as directory:
