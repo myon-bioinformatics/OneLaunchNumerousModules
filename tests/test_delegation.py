@@ -846,15 +846,38 @@ class DottedModuleRoute(unittest.TestCase):
     """🧭 `olnm TOOL pkg.module ARGS`: a module the provider ships runs as `python -m`; anything else stays an argument."""
 
     TOOL = "import sys\nif __name__ == '__main__':\n    print('tool', sys.argv[1:], __name__)\n    raise SystemExit(5)\n"
-    QUIET = "VALUE = 1\n"
+    QUIET = '"' * 3 + "__main__ is mentioned in documentation only" + '"' * 3 + "\nVALUE = 1\n"
     # No guard, but a top-level main(): called with the remaining arguments, its return value is the exit code.
-    CALLED = "import sys\ndef main(argv=None):\n    print('called', argv, sys.argv[0], __name__)\n    return 6\n"
+    CALLED = "# __main__ is not a guard\nimport sys\ndef main(argv=None):\n    print('called', argv, sys.argv[0], __name__)\n    return 6\n"
     BARE = "def _main():\n    print('bare')\n"
     NESTED = "class Tool:\n    def main(self):\n        return 9\n"
     PROVIDER = "import sys, json\ndef run():\n    print(json.dumps(sys.argv))\n    return 7\n"
 
     def run_olnm(self, *args, env):
         return subprocess.run([sys.executable, str(ROOT / "olnm.py"), *args], env=env, capture_output=True, text=True)
+
+    def test_structural_entry_kind(self):
+        import ast
+        import olnm
+
+        namespace = {"ast": ast}
+        exec(olnm._ENTRY_KIND, namespace)
+        classify = namespace["entry_kind"]
+        for filename, text, expected in (
+            ("tool.py", self.TOOL, "run"),
+            ("tool.py", "if '__main__' == __name__:\n    pass", "run"),
+            ("tool.py", "# __main__\nVALUE = 1", None),
+            ("tool.py", self.QUIET, None),
+            ("tool.py", self.CALLED, "call"),
+            ("tool.py", "x = '__main__'", None),
+            ("tool.py", "if __name__ != '__main__':\n    pass", None),
+            ("tool.py", "# __main__\ndef main(:", None),
+            ("tool.py", self.BARE, "call"),
+            ("tool.py", self.NESTED, None),
+            ("__main__.py", "print(1)", "run"),
+        ):
+            with self.subTest(filename=filename, text=text):
+                self.assertEqual(classify(Path(filename), text), expected)
 
     def test_pinned_tools_launch_the_module_inside_the_pinned_environment(self):
         import olnm
