@@ -842,5 +842,96 @@ class CheckoutDelegation(unittest.TestCase):
                 self.assertEqual(olnm.main(["makimono", "source"]), 127)
 
 
+class DottedModuleRoute(unittest.TestCase):
+    """🧭 `olnm TOOL pkg.module ARGS`: a module the provider ships runs as `python -m`; anything else stays an argument."""
+
+    TOOL = "import sys\nif __name__ == '__main__':\n    print('tool', sys.argv[1:], __name__)\n    raise SystemExit(5)\n"
+    QUIET = "VALUE = 1\n"
+    PROVIDER = "import sys, json\ndef run():\n    print(json.dumps(sys.argv))\n    return 7\n"
+
+    def run_olnm(self, *args, env):
+        return subprocess.run([sys.executable, str(ROOT / "olnm.py"), *args], env=env, capture_output=True, text=True)
+
+    def test_pinned_tools_launch_the_module_inside_the_pinned_environment(self):
+        import olnm
+        with tempfile.TemporaryDirectory() as directory:
+            uv = Path(directory) / "uv"
+            uv.write_text("#!" + sys.executable + "\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n")
+            uv.chmod(0o755)
+            env = {key: value for key, value in os.environ.items() if key != "OLNM_CHECKOUTS"}
+            env.update(PATH=directory + os.pathsep + os.environ["PATH"], HOME=directory, XDG_CONFIG_HOME=directory)
+            tool = olnm._STDLIB_TOOLS["btk"]
+            source = "git+https://github.com/myon-bioinformatics/BrowserTestKit.git@" + tool["commit"]
+            sent = json.loads(self.run_olnm("btk", "btklib.hit_probe", "a b", "$(exit 9)", env=env).stdout)
+            self.assertEqual(sent[sent.index("--from"):],
+                             ["--from", source, "python", "-P", "-c", olnm._MODULE, "btk", "btklib.hit_probe", "a b", "$(exit 9)"])
+            for plain in (["observe", "x.y"], ["--help"], [], [".hidden.py"], ["a..b"], ["1a.b"], ["a.b-c"]):
+                sent = json.loads(self.run_olnm("btk", *plain, env=env).stdout)
+                self.assertEqual(sent[sent.index("--from"):], ["--from", source, "btk", *plain], plain)
+
+    def test_launcher_runs_only_what_the_owning_distribution_ships(self):
+        import olnm
+        with tempfile.TemporaryDirectory() as site:
+            base = Path(site)
+            (base / "demolib").mkdir()
+            (base / "demolib/__init__.py").write_text("")
+            (base / "demolib/tool.py").write_text(self.TOOL)
+            (base / "demolib/quiet.py").write_text(self.QUIET)
+            (base / "demo.py").write_text(self.PROVIDER)
+            (base / "stray.py").write_text(self.TOOL)  # importable, but not shipped by the distribution
+            info = base / "demo-1.dist-info"
+            info.mkdir()
+            (info / "METADATA").write_text("Metadata-Version: 2.1\nName: demo\nVersion: 1\n")
+            (info / "entry_points.txt").write_text("[console_scripts]\ndemo = demo:run\n")
+            (info / "RECORD").write_text("demo.py,,\ndemolib/__init__.py,,\ndemolib/tool.py,,\ndemolib/quiet.py,,\n"
+                                         "demo-1.dist-info/METADATA,,\n")
+
+            def launch(*args):
+                return subprocess.run([sys.executable, "-P", "-c", olnm._MODULE, *args], capture_output=True, text=True,
+                                      env=dict(os.environ, PYTHONPATH=site), cwd=site)
+
+            ran = launch("demo", "demolib.tool", "a b", "--x")
+            self.assertEqual((ran.returncode, ran.stdout), (5, "tool ['a b', '--x'] __main__\n"), ran.stderr)
+            for argument in ("README.md", "os.path", "stray.tool", "demolib.missing", "json.tool"):
+                kept = launch("demo", argument, "rest")  # not shipped by demo: the console script receives it unchanged
+                self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, ["demo", argument, "rest"]), argument)
+            quiet = launch("demo", "demolib.quiet")
+            self.assertEqual((quiet.returncode, quiet.stdout), (127, ""))
+            self.assertIn("no command entry", quiet.stderr)
+            self.assertEqual(launch("absent", "demolib.tool").returncode, 127)
+
+    def test_checkouts_run_their_own_module_files_and_nothing_else(self):
+        with tempfile.TemporaryDirectory(prefix="trusted roots ") as directory:
+            outside = Path(directory) / "outside.py"
+            outside.write_text(self.TOOL)
+            for repo, command in (("BrowserTestKit", "btk"), ("SciSeqInfSuites", "ssis"), ("Aoi", "aoi")):
+                root = Path(directory) / repo
+                (root / "lib/deep").mkdir(parents=True)
+                (root / "tests").mkdir()
+                (root / "vendor").mkdir()
+                (root / "pyproject.toml").write_text(f'[project.entry-points."olnm.checkout"]\n{command} = "provider:run"\n')
+                (root / "provider.py").write_text(self.PROVIDER)
+                (root / "lib/tool.py").write_text(self.TOOL)
+                (root / "lib/deep/tool.py").write_text(self.TOOL)
+                (root / "lib/quiet.py").write_text(self.QUIET)
+                (root / "tests/tool.py").write_text(self.TOOL)
+                (root / "vendor/tool.py").write_text(self.TOOL)
+                (root / "lib/escape.py").symlink_to(outside)
+            env = dict(os.environ, OLNM_CHECKOUTS=directory)
+            for name in ("btk", "ssis"):
+                with self.subTest(name=name):
+                    for module in ("lib.tool", "lib.deep.tool"):
+                        ran = self.run_olnm(name, module, "a b", "--x", env=env)
+                        self.assertEqual((ran.returncode, ran.stdout), (5, "tool ['a b', '--x'] __main__\n"), ran.stderr)
+                    for argument in ("README.md", "tests.tool", "vendor.tool", "lib.missing", "lib.escape", "os.path"):
+                        kept = self.run_olnm(name, argument, "rest", env=env)
+                        self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, [name, argument, "rest"]), argument)
+                    quiet = self.run_olnm(name, "lib.quiet", env=env)
+                    self.assertEqual((quiet.returncode, quiet.stdout), (127, ""))
+            # Aoi resolves dotted names itself (research.unitcalc): its own entry receives them.
+            kept = self.run_olnm("aoi", "lib.tool", "rest", env=env)
+            self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, ["aoi", "lib.tool", "rest"]))
+
+
 if __name__ == "__main__":
     unittest.main()
