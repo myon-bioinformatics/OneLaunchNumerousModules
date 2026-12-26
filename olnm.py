@@ -974,7 +974,8 @@ def _known_modules(tool: str) -> list[str]:
 
 def _dotted(args) -> bool:
     """The first argument reads as a dotted module path (pkg.module); the provider side decides whether it is one."""
-    return bool(args) and re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", args[0], re.ASCII) is not None
+    # pkg.module starts a module; pkg.module:function (or module:function) calls a function; a trailing ":" lists them.
+    return bool(args) and re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+(?::(?:[A-Za-z]\w*)?)?|[A-Za-z_]\w*:(?:[A-Za-z]\w*)?", args[0], re.ASCII) is not None
 
 
 # One structural entry classifier, one listing and one start shared by both child launchers; no provider import for listing.
@@ -1007,6 +1008,40 @@ def show(found, empty):
     except BrokenPipeError:
         sys.stderr.close()
     sys.exit(0)
+def functions(path):
+    # 🔌 the public functions and classes a file defines (name, signature, first docstring line); read as text only
+    found = []
+    for node in ast.parse(path.read_text(encoding="utf-8", errors="replace")).body:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and not node.name.startswith("_"):
+            takes = "(" + ast.unparse(node.args) + ")" if isinstance(node, ast.FunctionDef) else ""
+            about = (ast.get_docstring(node) or "").strip().splitlines()[:1]
+            found.append("🔌 " + node.name + takes[:96] + "".join("  " + line[:96] for line in about))
+    return found
+def call(module, name, rest):
+    # 🔌 as `olnm call`: one JSON array of positional arguments, --kwargs one JSON object; the result is printed as JSON
+    values = list(rest)
+    keywords = "{}"
+    if "--kwargs" in values[:-1]:
+        keywords = values.pop(values.index("--kwargs") + 1)
+        values.remove("--kwargs")
+    try:
+        if len(values) > 1 or "--kwargs" in values:
+            raise ValueError("too many arguments")
+        args, kwargs = json.loads(values[0] if values else "[]"), json.loads(keywords)
+        if not isinstance(args, list) or not isinstance(kwargs, dict):
+            raise ValueError("wrong JSON type")
+    except ValueError as error:
+        print(f"olnm: {module}:{name}: {error}. Use '[positional JSON array]' and --kwargs '{{JSON object}}'", file=sys.stderr)
+        sys.exit(2)
+    sys.argv = [module]
+    target = getattr(importlib.import_module(module), name, None)
+    if not callable(target):
+        print(f"olnm: {module} has no public function {name} (list them: {module}:)", file=sys.stderr)
+        sys.exit(127)
+    with contextlib.redirect_stdout(sys.stderr):
+        result = target(*args, **kwargs)
+    print(json.dumps(result, ensure_ascii=False, default=str))
+    sys.exit(0)
 def start(module, kind, rest):
     # "run": as `python -m`; "call": main(rest) (or main()), its return value is the exit code
     sys.argv = [module, *rest]
@@ -1023,8 +1058,9 @@ def start(module, kind, rest):
 # Inside the pinned tool environment: run MODULE as `python -m` would, but only when the distribution that owns the
 # console script COMMAND ships it. Anything else (README.md, a.json) is an ordinary argument of COMMAND.
 _MODULE = """
-import ast, importlib, importlib.metadata, importlib.util, inspect, pathlib, runpy, sys
-command, module, *rest = sys.argv[1:]
+import ast, contextlib, importlib, importlib.metadata, importlib.util, inspect, json, pathlib, runpy, sys
+command, asked, *rest = sys.argv[1:]
+module, colon, function = asked.partition(":")
 owner = entry = None
 for candidate in importlib.metadata.distributions():
     for point in candidate.entry_points:
@@ -1049,9 +1085,13 @@ candidates = {pathlib.Path(owner.locate_file(path)).resolve() for path in
               (relative.with_suffix(".py"), relative / "__init__.py")}
 spec = importlib.util.find_spec(module) if candidates & shipped else None
 if spec is None or not spec.origin or pathlib.Path(spec.origin).resolve() not in shipped:
-    sys.argv = [command, module, *rest]
+    sys.argv = [command, asked, *rest]
     sys.exit(entry.load()())
 origin = pathlib.Path(spec.origin)
+if colon and not function:  # 🔌 `pkg.module:` lists what `pkg.module:NAME` can call
+    show(functions(origin), f"olnm: {module} defines no public function")
+if colon:
+    call(module, function, rest)
 if spec.submodule_search_locations is not None:
     origin = origin.with_name("__main__.py")
 kind = entry_kind(origin, origin.read_text(encoding="utf-8")) if origin.resolve() in shipped and origin.is_file() else None
@@ -1117,7 +1157,7 @@ _CHECKOUT_TOOLS = {
 
 # Resolve the provider's console script in the child, never import it into OLNM.
 _CONSOLE = """
-import ast, importlib, inspect, pathlib, runpy, sys, tomllib
+import ast, contextlib, importlib, inspect, json, pathlib, runpy, sys, tomllib
 """ + _ENTRY_KIND + """
 root, command = sys.argv[1:3]
 sys.argv = [command, *sys.argv[3:]]
@@ -1149,10 +1189,18 @@ if sys.argv[1:2] == ["--modules"] and command != "aoi":  # 📖 the checkout's f
                 found.append(line)
     show(found, f"{root}: no dotted module with a command entry")
 # 🧭 A dotted first argument that is a module file of this checkout starts that module; its own errors stay its own.
-dotted = sys.argv[1].split(".") if len(sys.argv) > 1 and sys.argv[1].count(".") and command != "aoi" else []
-if dotted and all(part.isidentifier() and part.isascii() for part in dotted) and dotted[0] not in apart:
-    source = next((path for path in (base.joinpath(*dotted).with_suffix(".py"), base.joinpath(*dotted, "__main__.py"))
+# 🔌 NAME:FUNCTION calls a public function of that module file with JSON arguments; NAME: lists them.
+name, colon, wanted = (sys.argv[1] if len(sys.argv) > 1 and command != "aoi" else "").partition(":")
+dotted = name.split(".") if name.count(".") or colon else []
+if (dotted and all(part.isidentifier() and part.isascii() for part in dotted) and dotted[0] not in apart
+        and (not wanted or (wanted.isidentifier() and wanted.isascii() and not wanted.startswith("_")))):
+    source = next((path for path in (base.joinpath(*dotted).with_suffix(".py"), base.joinpath(*dotted, "__init__.py" if colon else "__main__.py"))
                    if path.is_file() and path.resolve().is_relative_to(base)), None)
+    if source is not None and colon:
+        sys.path[:0] = [root] if (source.parent / "__init__.py").is_file() or source.name == "__init__.py" else [root, str(source.parent)]
+        if not wanted:
+            show(functions(source), f"{root}: {name} defines no public function")
+        call(".".join(dotted), wanted, sys.argv[2:])
     if source is not None:
         kind = entry_kind(source, source.read_text(encoding="utf-8"))
         if kind is None:
