@@ -877,6 +877,14 @@ class DottedModuleRoute(unittest.TestCase):
             (base / "demolib/__init__.py").write_text("")
             (base / "demolib/tool.py").write_text(self.TOOL)
             (base / "demolib/quiet.py").write_text(self.QUIET)
+            (base / "demolib/foreign.py").write_text(self.TOOL)
+            (base / "demolib/pkg").mkdir()
+            (base / "demolib/pkg/__init__.py").write_text("")
+            (base / "demolib/pkg/__main__.py").write_text(self.TOOL)
+            shadow = base / "shadow"
+            (shadow / "demolib").mkdir(parents=True)
+            (shadow / "demolib/__init__.py").write_text("")
+            (shadow / "demolib/tool.py").write_text(self.TOOL)
             (base / "demo.py").write_text(self.PROVIDER)
             (base / "stray.py").write_text(self.TOOL)  # importable, but not shipped by the distribution
             info = base / "demo-1.dist-info"
@@ -884,17 +892,22 @@ class DottedModuleRoute(unittest.TestCase):
             (info / "METADATA").write_text("Metadata-Version: 2.1\nName: demo\nVersion: 1\n")
             (info / "entry_points.txt").write_text("[console_scripts]\ndemo = demo:run\n")
             (info / "RECORD").write_text("demo.py,,\ndemolib/__init__.py,,\ndemolib/tool.py,,\ndemolib/quiet.py,,\n"
-                                         "demo-1.dist-info/METADATA,,\n")
+                                         "demolib/pkg/__init__.py,,\ndemo-1.dist-info/METADATA,,\n")
 
-            def launch(*args):
+            def launch(*args, shadowed=False):
+                path = os.pathsep.join((str(shadow), site)) if shadowed else site
                 return subprocess.run([sys.executable, "-P", "-c", olnm._MODULE, *args], capture_output=True, text=True,
-                                      env=dict(os.environ, PYTHONPATH=site), cwd=site)
+                                      env=dict(os.environ, PYTHONPATH=path), cwd=site, timeout=10)
 
             ran = launch("demo", "demolib.tool", "a b", "--x")
             self.assertEqual((ran.returncode, ran.stdout), (5, "tool ['a b', '--x'] __main__\n"), ran.stderr)
-            for argument in ("README.md", "os.path", "stray.tool", "demolib.missing", "json.tool"):
+            for argument in ("README.md", "os.path", "stray.tool", "demolib.missing", "json.tool", "demolib.foreign", "demo.missing"):
                 kept = launch("demo", argument, "rest")  # not shipped by demo: the console script receives it unchanged
                 self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, ["demo", argument, "rest"]), argument)
+            kept = launch("demo", "demolib.tool", "rest", shadowed=True)
+            self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, ["demo", "demolib.tool", "rest"]))
+            package = launch("demo", "demolib.pkg")
+            self.assertEqual((package.returncode, package.stdout), (127, ""))
             quiet = launch("demo", "demolib.quiet")
             self.assertEqual((quiet.returncode, quiet.stdout), (127, ""))
             self.assertIn("no command entry", quiet.stderr)
