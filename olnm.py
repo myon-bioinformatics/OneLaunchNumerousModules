@@ -938,6 +938,40 @@ _STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '38
 # END STDLIB TOOL SOURCES
 
 
+def _dotted(args) -> bool:
+    """The first argument reads as a dotted module path (pkg.module); the provider side decides whether it is one."""
+    return bool(args) and re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", args[0], re.ASCII) is not None
+
+
+# Inside the pinned tool environment: run MODULE as `python -m` would, but only when the distribution that owns the
+# console script COMMAND ships it. Anything else (README.md, a.json) is an ordinary argument of COMMAND.
+_MODULE = """
+import importlib.metadata, importlib.util, pathlib, runpy, sys
+command, module, *rest = sys.argv[1:]
+owner = entry = None
+for candidate in importlib.metadata.distributions():
+    for point in candidate.entry_points:
+        if point.group == "console_scripts" and point.name == command:
+            owner, entry = candidate, point
+if owner is None:
+    print(f"olnm: no installed console script {command}", file=sys.stderr)
+    sys.exit(127)
+shipped = {pathlib.PurePosixPath(str(item)).parts[0].removesuffix(".py") for item in owner.files or () if str(item).endswith(".py")}
+spec = importlib.util.find_spec(module) if module.split(".")[0] in shipped else None
+if spec is None or not spec.origin:
+    sys.argv = [command, module, *rest]
+    sys.exit(entry.load()())
+origin = pathlib.Path(spec.origin)
+if spec.submodule_search_locations is not None:
+    origin = origin.with_name("__main__.py")
+if not origin.is_file() or "__main__" not in origin.read_text(encoding="utf-8"):
+    print(f"olnm: {module} has no command entry (if __name__ == '__main__')", file=sys.stderr)
+    sys.exit(127)
+sys.argv = [module, *rest]
+runpy.run_module(module, run_name="__main__", alter_sys=True)
+"""
+
+
 def _stdlib_tool(name: str, *args: str) -> int:
     tool = _STDLIB_TOOLS[name]
     command = tool["command"]
@@ -954,7 +988,9 @@ def _stdlib_tool(name: str, *args: str) -> int:
     offline = ["--offline"] if read_dial() <= 1 else []
     # A nested uv invocation also needs the offline restriction.
     env = dict(os.environ, UV_OFFLINE="1") if offline and name == "onto" else None
-    return subprocess.run([executable, *offline, "tool", "run", "--from", source, command, *args], env=env).returncode
+    # 🧭 `olnm btk btklib.hit_probe ARGS`: the dotted name is the import path of a module the provider ships.
+    launch = ["python", "-P", "-c", _MODULE, command] if _dotted(args) else [command]
+    return subprocess.run([executable, *offline, "tool", "run", "--from", source, *launch, *args], env=env).returncode
 
 
 def _stdlib_command(name: str):
@@ -1001,6 +1037,21 @@ try:
     module, function = entry.split(":")
     if not all(part.isidentifier() for part in [*module.split("."), function]):
         raise ValueError(entry)
+    # 🧭 A dotted first argument that is a module file of this checkout runs as `python -m` would (not tests/, vendor/).
+    dotted = sys.argv[1].split(".") if len(sys.argv) > 1 and sys.argv[1].count(".") and command != "aoi" else []
+    if dotted and all(part.isidentifier() and part.isascii() for part in dotted) and dotted[0] not in ("tests", "vendor"):
+        base = pathlib.Path(root).resolve()
+        source = next((path for path in (base.joinpath(*dotted).with_suffix(".py"), base.joinpath(*dotted, "__main__.py"))
+                       if path.is_file() and path.resolve().is_relative_to(base)), None)
+        if source is not None:
+            if "__main__" not in source.read_text(encoding="utf-8"):
+                print(f"{root}: {sys.argv[1]} has no command entry (if __name__ == '__main__')", file=sys.stderr)
+                sys.exit(127)
+            import runpy
+            sys.path.insert(0, root)
+            sys.argv = sys.argv[1:]
+            runpy.run_module(".".join(dotted), run_name="__main__", alter_sys=True)
+            sys.exit(0)
     if not (pathlib.Path(root, *module.split(".")).with_suffix(".py").is_file()
             or pathlib.Path(root, *module.split("."), "__init__.py").is_file()):
         raise FileNotFoundError(module)

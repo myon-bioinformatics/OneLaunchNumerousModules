@@ -348,6 +348,22 @@ OLNMはグループから対象の関数を読み、別プロセスで実行す�
 TopOntoLogyには同じ親の下のONTOとOnTautoLogyが必要。Aoiは引数なしで環境設定を表示する。
 `unset OLNM_CHECKOUTS` で通常の起動方法に戻る。
 
+### 🧭 専門モジュールを点つなぎで呼ぶ
+
+コマンドの直後に点つなぎの名前（import のパス）を書くと、その提供元が配っているモジュールを `python -m` と同じように起動する。
+提供元ごとの登録は要らない。固定 SHA（uv）でも `OLNM_CHECKOUTS` でも同じ書き方。
+
+```sh
+olnm btk btklib.hit_probe factorize map.json
+olnm pythdragoras pythlib.rule_search --help
+olnm sakanalytics sakalib.moshimo_box --converse 0.6 --inverse 0.7 --contrapositive 0.8 --n 168
+```
+
+- 起動するのは、そのコマンドを配っている配布物に入っているモジュール（checkout では、その checkout の中の `.py`。`tests/` と `vendor/` は除く）だけ。
+- それ以外の点入りの引数（`README.md`、`a.json`、`os.path`）は、これまでどおりコマンドの引数として渡す。
+- `if __name__ == "__main__":` を持たないモジュールは 127 で止まる。終了コードはモジュールのものをそのまま返す。
+- Aoi は自分で点つなぎを解決する（`olnm aoi research.unitcalc`）ので、そのまま Aoi に渡す。
+
 ### 命題・キャッシュ・クロスランタイムと横断計画
 
 ```sh
