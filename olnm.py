@@ -939,18 +939,18 @@ _STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '38
 
 
 def _modules_file(command: str) -> Path:
-    return OLNM_HOME / "modules" / f"{command}.txt"
+    return OLNM_HOME / "modules" / f"{command}.json"
 
 
 def _list_modules(argv: list[str], command: str, source: str, env=None) -> int:
-    """Run a `--modules` listing, show it, and remember the names for Tab completion (first line: where they came from)."""
+    """Run a `--modules` listing, show it, and remember the names (JSON: source, modules) for Tab completion."""
     done = subprocess.run(argv, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8")
     sys.stdout.write(done.stdout)
     if done.returncode == 0:
+        names = [line.split()[1] for line in done.stdout.splitlines() if line.startswith("🧭 ")]
         with contextlib.suppress(OSError):
             _modules_file(command).parent.mkdir(parents=True, exist_ok=True)
-            _modules_file(command).write_text("\n".join([source, *(line.split()[1] for line in done.stdout.splitlines() if line.startswith("🧭 "))]) + "\n",
-                                              encoding="utf-8")
+            _modules_file(command).write_text(json.dumps({"source": source, "modules": names}, ensure_ascii=False) + "\n", encoding="utf-8")
     return done.returncode
 
 
@@ -965,10 +965,11 @@ def _known_modules(tool: str) -> list[str]:
     if root := os.environ.get("OLNM_CHECKOUTS"):
         source = f"checkout {Path(root).expanduser().resolve() / repo}"
     try:
-        remembered, *names = _modules_file(command).read_text(encoding="utf-8").splitlines()
-    except (OSError, ValueError):
+        remembered = json.loads(_modules_file(command).read_text(encoding="utf-8"))
+        names = remembered["modules"] if source and remembered["source"] == source else []
+    except (OSError, ValueError, KeyError, TypeError):
         return []
-    return names if source and remembered == source else []
+    return [name for name in names if isinstance(name, str)] if isinstance(names, list) else []
 
 
 def _dotted(args) -> bool:
@@ -976,7 +977,7 @@ def _dotted(args) -> bool:
     return bool(args) and re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", args[0], re.ASCII) is not None
 
 
-# One structural entry classifier shared by both child launchers; no provider import for listing.
+# One structural entry classifier, one listing and one start shared by both child launchers; no provider import for listing.
 _ENTRY_KIND = """
 def entry_kind(path, text):
     try:
@@ -991,6 +992,31 @@ def entry_kind(path, text):
                 if isinstance(name, ast.Name) and name.id == "__name__" and isinstance(value, ast.Constant) and value.value == "__main__":
                     return "run"
     return "call" if any(isinstance(node, ast.FunctionDef) and node.name in ("main", "_main") for node in tree.body) else None
+def listed(parts, path):
+    # 📖 one --modules line (name, first docstring line) for a file with a command entry; the file is only read as text
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if not entry_kind(path, text):
+        return None
+    about = (ast.get_docstring(ast.parse(text)) or "").strip().splitlines()[:1]
+    return "🧭 " + ".".join(parts) + "".join("  " + line[:96] for line in about)
+def show(found, empty):
+    if not found:
+        print(empty, file=sys.stderr)
+    try:
+        print("\\n".join(found), end="\\n" if found else "")
+    except BrokenPipeError:
+        sys.stderr.close()
+    sys.exit(0)
+def start(module, kind, rest):
+    # "run": as `python -m`; "call": main(rest) (or main()), its return value is the exit code
+    sys.argv = [module, *rest]
+    if kind == "run":
+        runpy.run_module(module, run_name="__main__", alter_sys=True)
+        sys.exit(0)
+    target = importlib.import_module(module)
+    target = getattr(target, "main", None) or target._main
+    takes = [p for p in inspect.signature(target).parameters.values() if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)]
+    sys.exit(target(rest) if takes else target())
 """
 
 
@@ -1009,26 +1035,15 @@ if owner is None:
     sys.exit(127)
 shipped = {pathlib.Path(owner.locate_file(item)).resolve() for item in owner.files or () if str(item).endswith(".py")}
 """ + _ENTRY_KIND + """
-if module == "--modules":  # 📖 what the dotted route can start: shipped files with a command entry, read as text only
+if module == "--modules":  # 📖 what the dotted route can start: shipped files with a command entry
     found = []
     for item in sorted(str(item) for item in owner.files or () if str(item).endswith(".py")):
         parts = pathlib.PurePosixPath(item).with_suffix("").parts
         parts = parts[:-1] if parts[-1] == "__main__" else parts
-        path = pathlib.Path(owner.locate_file(item))
-        text = path.read_text(encoding="utf-8", errors="replace")
-        if len(parts) > 1 and parts[-1] != "__init__" and all(part.isidentifier() for part in parts) and entry_kind(path, text):
-            try:
-                about = (ast.get_docstring(ast.parse(text)) or "").strip().splitlines()[:1]
-            except SyntaxError:
-                about = []
-            found.append("🧭 " + ".".join(parts) + "".join("  " + line[:96] for line in about))
-    if not found:
-        print(f"olnm: {command} ships no dotted module with a command entry", file=sys.stderr)
-    try:
-        print("\\n".join(found), end="\\n" if found else "")
-    except BrokenPipeError:
-        sys.stderr.close()
-    sys.exit(0)
+        if len(parts) > 1 and parts[-1] != "__init__" and all(part.isidentifier() for part in parts):
+            if line := listed(parts, pathlib.Path(owner.locate_file(item))):
+                found.append(line)
+    show(found, f"olnm: {command} ships no dotted module with a command entry")
 relative = pathlib.PurePosixPath(*module.split("."))
 candidates = {pathlib.Path(owner.locate_file(path)).resolve() for path in
               (relative.with_suffix(".py"), relative / "__init__.py")}
@@ -1043,14 +1058,7 @@ kind = entry_kind(origin, origin.read_text(encoding="utf-8")) if origin.resolve(
 if kind is None:
     print(f"olnm: {module} has no command entry (if __name__ == '__main__', or main())", file=sys.stderr)
     sys.exit(127)
-sys.argv = [module, *rest]
-if kind == "run":
-    runpy.run_module(module, run_name="__main__", alter_sys=True)
-    sys.exit(0)
-target = importlib.import_module(module)
-target = getattr(target, "main", None) or target._main
-takes = [p for p in inspect.signature(target).parameters.values() if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)]
-sys.exit(target(rest) if takes else target())
+start(module, kind, rest)
 """
 
 
@@ -1122,56 +1130,37 @@ try:
     module, function = entry.split(":")
     if not all(part.isidentifier() for part in [*module.split("."), function]):
         raise ValueError(entry)
-    if sys.argv[1:2] == ["--modules"] and command != "aoi":  # 📖 the checkout's files with a command entry, read as text only
-        base = pathlib.Path(root).resolve()
-        found = []
-        for path in sorted(base.rglob("*.py")):
-            parts = path.relative_to(base).with_suffix("").parts
-            parts = parts[:-1] if parts[-1] == "__main__" else parts
-            if (len(parts) < 2 or parts[-1] == "__init__" or parts[0] in ("tests", "vendor") or not path.resolve().is_relative_to(base)
-                    or not all(part.isidentifier() and part.isascii() for part in parts)):
-                continue
-            text = path.read_text(encoding="utf-8", errors="replace")
-            if entry_kind(path, text):
-                try:
-                    about = (ast.get_docstring(ast.parse(text)) or "").strip().splitlines()[:1]
-                except SyntaxError:
-                    about = []
-                found.append("🧭 " + ".".join(parts) + "".join("  " + line[:96] for line in about))
-        if not found:
-            print(f"{root}: no dotted module with a command entry", file=sys.stderr)
-        try:
-            print("\\n".join(found), end="\\n" if found else "")
-        except BrokenPipeError:
-            sys.stderr.close()
-        sys.exit(0)
-    # 🧭 A dotted first argument that is a module file of this checkout runs as `python -m` would (not tests/, vendor/).
-    dotted = sys.argv[1].split(".") if len(sys.argv) > 1 and sys.argv[1].count(".") and command != "aoi" else []
-    if dotted and all(part.isidentifier() and part.isascii() for part in dotted) and dotted[0] not in ("tests", "vendor"):
-        base = pathlib.Path(root).resolve()
-        source = next((path for path in (base.joinpath(*dotted).with_suffix(".py"), base.joinpath(*dotted, "__main__.py"))
-                       if path.is_file() and path.resolve().is_relative_to(base)), None)
-        if source is not None:
-            kind = entry_kind(source, source.read_text(encoding="utf-8"))
-            if kind is None:
-                print(f"{root}: {sys.argv[1]} has no command entry (if __name__ == '__main__', or main())", file=sys.stderr)
-                sys.exit(127)
-            sys.path.insert(0, root)
-            sys.argv = sys.argv[1:]
-            if kind == "run":
-                runpy.run_module(".".join(dotted), run_name="__main__", alter_sys=True)
-                sys.exit(0)
-            target = importlib.import_module(".".join(dotted))
-            target = getattr(target, "main", None) or target._main
-            takes = [p for p in inspect.signature(target).parameters.values()
-                     if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)]
-            sys.exit(target(sys.argv[1:]) if takes else target())
     if not (pathlib.Path(root, *module.split(".")).with_suffix(".py").is_file()
             or pathlib.Path(root, *module.split("."), "__init__.py").is_file()):
         raise FileNotFoundError(module)
 except (OSError, KeyError, TypeError, ValueError, AttributeError) as error:
     print(f"{root}: invalid olnm.checkout[{command}]: {error}", file=sys.stderr)
     sys.exit(127)
+base = pathlib.Path(root).resolve()
+apart = ("tests", "vendor", "fixtures")  # not this checkout's own callable modules
+if sys.argv[1:2] == ["--modules"] and command != "aoi":  # 📖 the checkout's files with a command entry
+    found = []
+    for path in sorted(base.rglob("*.py")):
+        parts = path.relative_to(base).with_suffix("").parts
+        parts = parts[:-1] if parts[-1] == "__main__" else parts
+        if (len(parts) > 1 and parts[-1] != "__init__" and parts[0] not in apart and path.resolve().is_relative_to(base)
+                and all(part.isidentifier() and part.isascii() for part in parts)):
+            if line := listed(parts, path):
+                found.append(line)
+    show(found, f"{root}: no dotted module with a command entry")
+# 🧭 A dotted first argument that is a module file of this checkout starts that module; its own errors stay its own.
+dotted = sys.argv[1].split(".") if len(sys.argv) > 1 and sys.argv[1].count(".") and command != "aoi" else []
+if dotted and all(part.isidentifier() and part.isascii() for part in dotted) and dotted[0] not in apart:
+    source = next((path for path in (base.joinpath(*dotted).with_suffix(".py"), base.joinpath(*dotted, "__main__.py"))
+                   if path.is_file() and path.resolve().is_relative_to(base)), None)
+    if source is not None:
+        kind = entry_kind(source, source.read_text(encoding="utf-8"))
+        if kind is None:
+            print(f"{root}: {sys.argv[1]} has no command entry (if __name__ == '__main__', or main())", file=sys.stderr)
+            sys.exit(127)
+        # A file in a plain directory (no __init__.py) is a script: its neighbours import as they do under `python FILE`.
+        sys.path[:0] = [root] if (source.parent / "__init__.py").is_file() else [root, str(source.parent)]
+        start(".".join(dotted), kind, sys.argv[2:])
 sys.path.insert(0, root)
 provider = importlib.import_module(module)
 if pathlib.Path(provider.__file__).resolve() not in {

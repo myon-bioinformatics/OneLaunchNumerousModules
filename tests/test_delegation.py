@@ -895,7 +895,8 @@ class DottedModuleRoute(unittest.TestCase):
                              ["--from", source, "python", "-P", "-c", olnm._MODULE, "btk", "btklib.hit_probe", "a b", "$(exit 9)"])
             sent = json.loads(self.run_olnm("btk", "--modules", env=env).stdout)
             self.assertEqual(sent[sent.index("--from"):], ["--from", source, "python", "-P", "-c", olnm._MODULE, "btk", "--modules"])
-            self.assertEqual((Path(directory) / ".olnm/modules/btk.txt").read_text(), tool["commit"] + "\n")
+            remembered = json.loads((Path(directory) / ".olnm/modules/btk.json").read_text())
+            self.assertEqual(remembered, {"source": tool["commit"], "modules": []})
             for plain in (["observe", "x.y"], ["--help"], [], [".hidden.py"], ["a..b"], ["1a.b"], ["a.b-c"], ["observe", "--modules"]):
                 sent = json.loads(self.run_olnm("btk", *plain, env=env).stdout)
                 self.assertEqual(sent[sent.index("--from"):], ["--from", source, "btk", *plain], plain)
@@ -984,6 +985,17 @@ class DottedModuleRoute(unittest.TestCase):
                 (root / "lib/escape.py").symlink_to(outside)
                 (root / "lib/doc.py").write_text('"""First line.\n\nMore."""\n' + self.TOOL)
                 (root / "lib/called.py").write_text(self.CALLED)
+                # Its own ValueError / OSError is the module's failure, never "invalid olnm.checkout".
+                (root / "lib/broken.py").write_text("if __name__ == '__main__':\n    raise ValueError('own failure')\n")
+                # A plain directory (no __init__.py) holds scripts: neighbours import as under `python FILE`.
+                (root / "scripts").mkdir()
+                (root / "scripts/neighbour.py").write_text("WORD = 'beside'\n")
+                (root / "scripts/job.py").write_text("import neighbour\nif __name__ == '__main__':\n    print(neighbour.WORD)\n")
+                (root / "lib/__init__.py").write_text("")
+                (root / "lib/neighbour.py").write_text("WORD = 'package'\n")
+                (root / "lib/job.py").write_text("import neighbour\nif __name__ == '__main__':\n    print(neighbour.WORD)\n")
+                (root / "fixtures").mkdir()
+                (root / "fixtures/tool.py").write_text(self.TOOL)
                 (root / "lib/nested.py").write_text(self.NESTED)
             env = dict(os.environ, OLNM_CHECKOUTS=directory, OLNM_HOME=directory + "/.olnm")
             for name in ("btk", "ssis"):
@@ -991,14 +1003,24 @@ class DottedModuleRoute(unittest.TestCase):
                     for module in ("lib.tool", "lib.deep.tool"):
                         ran = self.run_olnm(name, module, "a b", "--x", env=env)
                         self.assertEqual((ran.returncode, ran.stdout), (5, "tool ['a b', '--x'] __main__\n"), ran.stderr)
-                    for argument in ("README.md", "tests.tool", "vendor.tool", "lib.missing", "lib.escape", "os.path"):
+                    for argument in ("README.md", "tests.tool", "vendor.tool", "fixtures.tool", "lib.missing", "lib.escape", "os.path"):
                         kept = self.run_olnm(name, argument, "rest", env=env)
                         self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, [name, argument, "rest"]), argument)
                     quiet = self.run_olnm(name, "lib.quiet", env=env)
                     self.assertEqual((quiet.returncode, quiet.stdout), (127, ""))
                     listed = self.run_olnm(name, "--modules", env=env)
                     self.assertEqual((listed.returncode, listed.stdout.splitlines()),
-                                     (0, ["🧭 lib.called", "🧭 lib.deep.tool", "🧭 lib.doc  First line.", "🧭 lib.tool"]), listed.stderr)
+                                     (0, ["🧭 lib.broken", "🧭 lib.called", "🧭 lib.deep.tool", "🧭 lib.doc  First line.", "🧭 lib.job",
+                                          "🧭 lib.tool", "🧭 scripts.job"]), listed.stderr)
+                    broken = self.run_olnm(name, "lib.broken", env=env)
+                    self.assertEqual(broken.returncode, 1)
+                    self.assertIn("ValueError: own failure", broken.stderr)
+                    self.assertNotIn("invalid olnm.checkout", broken.stderr)
+                    script = self.run_olnm(name, "scripts.job", env=env)
+                    self.assertEqual((script.returncode, script.stdout), (0, "beside\n"), script.stderr)
+                    packaged = self.run_olnm(name, "lib.job", env=env)  # a package's files do not see each other as top-level
+                    self.assertEqual(packaged.returncode, 1)
+                    self.assertIn("ModuleNotFoundError", packaged.stderr)
                     called = self.run_olnm(name, "lib.called", "a b", "--x", env=env)
                     self.assertEqual((called.returncode, called.stdout), (6, "called ['a b', '--x'] lib.called lib.called\n"), called.stderr)
                     self.assertEqual(self.run_olnm(name, "lib.nested", env=env).returncode, 127)
@@ -1007,6 +1029,13 @@ class DottedModuleRoute(unittest.TestCase):
             # ⌨ Tab: the names the last --modules listed, only while the checkout (or pinned commit) is the one it listed.
             done = self.run_olnm("complete", "olnm", "btk", "lib.d", env=env)
             self.assertEqual(done.stdout.split(), ["lib.deep.tool", "lib.doc"], done.stderr)
+            remembered = Path(directory) / ".olnm/modules/btk.json"
+            self.assertEqual(json.loads(remembered.read_text())["source"], "checkout " + str(Path(directory).resolve() / "BrowserTestKit"))
+            for damaged in ("", "[]", '{"source": 1}', '{"modules": 3, "source": "x"}'):
+                kept = remembered.read_text()
+                remembered.write_text(damaged)
+                self.assertEqual(self.run_olnm("complete", "olnm", "btk", "lib.d", env=env).stdout.split(), [], damaged)
+                remembered.write_text(kept)
             self.assertEqual(self.run_olnm("complete", "btk", "lib.c", env=env).stdout.split(), ["lib.called"])
             self.assertEqual(self.run_olnm("complete", "olnm", "btk", "--m", env=env).stdout.split(), ["--modules"])
             self.assertEqual(self.run_olnm("complete", "olnm", "aoi", "lib.", env=env).stdout.split(), [])
