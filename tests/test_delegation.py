@@ -851,6 +851,10 @@ class DottedModuleRoute(unittest.TestCase):
     CALLED = "# __main__ is not a guard\nimport sys\ndef main(argv=None):\n    print('called', argv, sys.argv[0], __name__)\n    return 6\n"
     BARE = "def _main():\n    print('bare')\n"
     NESTED = "class Tool:\n    def main(self):\n        return 9\n"
+    # 🔌 pkg.module:function — JSON in, JSON out; what the function prints goes to stderr.
+    API = ('def add(a, b=1, *, scale=1):\n    """Add, then scale.\n\n    More."""\n    print("working")\n    return {"sum": (a + b) * scale, "日本語": None}\n'
+           "class Box:\n    def __init__(self, v):\n        self.v = v\n    def __str__(self):\n        return f'Box {self.v}'\n"
+           "def _hidden():\n    return 1\nVALUE = 3\n")
     PROVIDER = "import sys, json\ndef run():\n    print(json.dumps(sys.argv))\n    return 7\n"
 
     def run_olnm(self, *args, env):
@@ -897,7 +901,11 @@ class DottedModuleRoute(unittest.TestCase):
             self.assertEqual(sent[sent.index("--from"):], ["--from", source, "python", "-P", "-c", olnm._MODULE, "btk", "--modules"])
             remembered = json.loads((Path(directory) / ".olnm/modules/btk.json").read_text())
             self.assertEqual(remembered, {"source": tool["commit"], "modules": []})
-            for plain in (["observe", "x.y"], ["--help"], [], [".hidden.py"], ["a..b"], ["1a.b"], ["a.b-c"], ["observe", "--modules"]):
+            for routed in (["btklib.hit_probe:factorize", "[1]"], ["btklib.hit_probe:"], ["btk:run"], ["btk:"]):
+                sent = json.loads(self.run_olnm("btk", *routed, env=env).stdout)
+                self.assertEqual(sent[sent.index("--from"):], ["--from", source, "python", "-P", "-c", olnm._MODULE, "btk", *routed], routed)
+            for plain in (["observe", "x.y"], ["--help"], [], [".hidden.py"], ["a..b"], ["1a.b"], ["a.b-c"], ["observe", "--modules"],
+                          ["a.b:_c"], ["a.b:c.d"], ["a:b:c"], [":x"], ["http://x.y"], ["observe", "a.b:c"]):
                 sent = json.loads(self.run_olnm("btk", *plain, env=env).stdout)
                 self.assertEqual(sent[sent.index("--from"):], ["--from", source, "btk", *plain], plain)
 
@@ -926,8 +934,9 @@ class DottedModuleRoute(unittest.TestCase):
             (base / "demolib/called.py").write_text(self.CALLED)
             (base / "demolib/bare.py").write_text(self.BARE)
             (base / "demolib/nested.py").write_text(self.NESTED)
+            (base / "demolib/api.py").write_text(self.API)
             (info / "RECORD").write_text("demo.py,,\ndemolib/__init__.py,,\ndemolib/tool.py,,\ndemolib/quiet.py,,\n"
-                                         "demolib/called.py,,\ndemolib/bare.py,,\ndemolib/nested.py,,\n"
+                                         "demolib/called.py,,\ndemolib/bare.py,,\ndemolib/nested.py,,\ndemolib/api.py,,\n"
                                          "demolib/pkg/__init__.py,,\ndemo-1.dist-info/METADATA,,\n")
 
             def launch(*args, shadowed=False):
@@ -954,6 +963,24 @@ class DottedModuleRoute(unittest.TestCase):
             self.assertEqual((bare.returncode, bare.stdout), (0, "bare\n"), bare.stderr)
             self.assertEqual(launch("demo", "demolib.nested").returncode, 127)
             self.assertEqual(launch("absent", "demolib.tool").returncode, 127)
+            # 🔌 pkg.module:function (and module:function for a shipped top-level file)
+            done = launch("demo", "demolib.api:add", "[2]", "--kwargs", '{"scale": 10}')
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (0, '{"sum": 30, "日本語": null}\n', "working\n"))
+            self.assertEqual(launch("demo", "demolib.api:add", "[2, 3]").stdout, '{"sum": 5, "日本語": null}\n')
+            self.assertEqual(launch("demo", "demolib.api:Box", "[4]").stdout, '"Box 4"\n')
+            self.assertEqual(launch("demo", "demolib.quiet:VALUE").returncode, 127)
+            self.assertEqual(launch("demo", "demolib.api:missing").returncode, 127)
+            for wrong in (["{}"], ["[1]", "[2]"], ["[1]", "--kwargs", "[]"], ["not json"], ["--kwargs"]):
+                refused = launch("demo", "demolib.api:add", *wrong)
+                self.assertEqual((refused.returncode, refused.stdout), (2, ""), wrong)
+            self.assertEqual(launch("demo", "demolib.api:add", "[]").returncode, 1)  # the function's own TypeError
+            self.assertEqual(launch("demo", "demolib.api:").stdout.splitlines(),
+                             ["🔌 add(a, b=1, *, scale=1)  Add, then scale.", "🔌 Box"])
+            top = launch("demo", "demo:run")
+            self.assertEqual((top.returncode, top.stdout.splitlines()[-1]), (0, "7"), top.stderr)
+            for argument in ("stray:run", "demolib.foreign:run", "os.path:join", "json:dumps"):
+                kept = launch("demo", argument, "rest")  # not shipped by demo: an ordinary argument
+                self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, ["demo", argument, "rest"]), argument)
             # 📖 --modules lists exactly what the route can start: shipped, dotted, with a command entry.
             listed = launch("demo", "--modules")
             self.assertEqual(listed.returncode, 0, listed.stderr)
@@ -996,6 +1023,8 @@ class DottedModuleRoute(unittest.TestCase):
                 (root / "lib/job.py").write_text("import neighbour\nif __name__ == '__main__':\n    print(neighbour.WORD)\n")
                 (root / "fixtures").mkdir()
                 (root / "fixtures/tool.py").write_text(self.TOOL)
+                (root / "lib/api.py").write_text(self.API)
+                (root / "tests/api.py").write_text(self.API)
                 (root / "lib/nested.py").write_text(self.NESTED)
             env = dict(os.environ, OLNM_CHECKOUTS=directory, OLNM_HOME=directory + "/.olnm")
             for name in ("btk", "ssis"):
@@ -1012,6 +1041,17 @@ class DottedModuleRoute(unittest.TestCase):
                     self.assertEqual((listed.returncode, listed.stdout.splitlines()),
                                      (0, ["🧭 lib.broken", "🧭 lib.called", "🧭 lib.deep.tool", "🧭 lib.doc  First line.", "🧭 lib.job",
                                           "🧭 lib.tool", "🧭 scripts.job"]), listed.stderr)
+                    done = self.run_olnm(name, "lib.api:add", "[2]", "--kwargs", '{"scale": 10}', env=env)
+                    self.assertEqual((done.returncode, done.stdout, done.stderr), (0, '{"sum": 30, "日本語": null}\n', "working\n"))
+                    self.assertEqual(self.run_olnm(name, "lib.api:", env=env).stdout.splitlines(),
+                                     ["🔌 add(a, b=1, *, scale=1)  Add, then scale.", "🔌 Box"])
+                    top = self.run_olnm(name, "provider:run", env=env)
+                    self.assertEqual((top.returncode, top.stdout.splitlines()[-1]), (0, "7"), top.stderr)
+                    self.assertEqual(self.run_olnm(name, "lib.api:missing", env=env).returncode, 127)
+                    self.assertEqual(self.run_olnm(name, "lib.api:add", "{}", env=env).returncode, 2)
+                    for argument in ("tests.api:add", "lib.api:_hidden", "lib.nowhere:add", "os.path:join"):
+                        kept = self.run_olnm(name, argument, "rest", env=env)
+                        self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, [name, argument, "rest"]), argument)
                     broken = self.run_olnm(name, "lib.broken", env=env)
                     self.assertEqual(broken.returncode, 1)
                     self.assertIn("ValueError: own failure", broken.stderr)
@@ -1044,6 +1084,8 @@ class DottedModuleRoute(unittest.TestCase):
                 stale = self.run_olnm("complete", "olnm", "btk", "lib.d", env={**env, **other})
                 self.assertEqual(stale.stdout.split(), [], other)
             # Aoi resolves dotted names itself (research.unitcalc): its own entry receives them.
+            kept = self.run_olnm("aoi", "lib.api:add", "[1]", env=env)
+            self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, ["aoi", "lib.api:add", "[1]"]))
             kept = self.run_olnm("aoi", "lib.tool", "rest", env=env)
             self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, ["aoi", "lib.tool", "rest"]))
 

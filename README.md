@@ -373,6 +373,20 @@ olnm btk --modules
 olnm sakanalytics --modules
 ```
 
+🔌 モジュール名のあとに `:関数名` を付けると、起動せずにその関数を直接呼ぶ（`olnm call` と同じ書き方: 位置引数は JSON の配列 1 つ、キーワード引数は `--kwargs` に JSON のオブジェクト）。
+結果は JSON で stdout に出て、関数が print したものは stderr に回る。`:` で止めると、呼べる関数とクラスの一覧（名前・引数・説明の 1 行目）を出す。
+
+```sh
+olnm pythdragoras pythlib.conditions:
+olnm pythdragoras pythlib.conditions:compare_condition '[{"x": 3}, {"col": "x", "op": ">=", "value": 3}]'
+olnm pythdragoras pythlib.conditions:conjunction '[[true, null]]'
+olnm btk btk:
+```
+
+- 入口（`__main__` や `main()`）の無いモジュールもこの形で呼べる。`_` で始まる名前は呼ばない。
+- 一覧はファイルを文字として読むだけ。そのファイルに書かれた `def` と `class` を出す（import で持ち込んだ名前は一覧に出ないが、呼べる）。
+- 引数の JSON が読めないときは 2、関数が無いときは 127、関数自身の例外はそのまま（1）。
+
 ⌨ 一覧を一度出すと、その名前が Tab 補完に出る（`olnm btk btk<Tab>`、`btk btk<Tab>`）。補完は覚えた一覧を読むだけで、何も起動しない。
 固定 SHA や checkout の場所が変わると古い一覧は使わないので、もう一度 `--modules` を出す。
 
