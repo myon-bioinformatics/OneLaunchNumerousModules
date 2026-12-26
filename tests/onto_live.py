@@ -161,6 +161,59 @@ class TestLiveOnto(unittest.TestCase):
                 "cache_restored_exactly": True,
             }, sort_keys=True), flush=True)
 
+    def test_taxontoy_installed_assets_ignore_cwd_decoy(self):
+        """Exercise the real pinned wheel, not only a simulated site-packages tree."""
+        from hashlib import sha256
+
+        with tempfile.TemporaryDirectory(prefix="olnm-taxontoy-") as directory:
+            root = Path(directory).resolve()
+            dial = root / "dial"
+            env = dict(os.environ, DIAL_FILE=str(dial), OLNM_HOME=str(root / "state"),
+                       UV_CACHE_DIR=str(root / "cache"), UV_TOOL_DIR=str(root / "tools"))
+            for key in ("GH_TOKEN", "GITHUB_TOKEN", "UV_OFFLINE", "ONTO_ROOT", "OLNM_CHECKOUTS"):
+                env.pop(key, None)
+
+            def call(*args, cwd=root, code=0):
+                result = run_cli(ROOT / "olnm.py", "taxontoy", *args, cwd=cwd,
+                                 env=env, timeout=180)
+                self.assertFalse(result.timed_out or result.output_limited, result.stderr)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                return result
+
+            dial.write_text("3\n", encoding="utf-8")
+            baseline = call("validate", "--json").json()
+            self.assertIs(baseline["ok"], True)
+            # TaxOntOy deliberately reports paths relative to cwd when possible.
+            # Compare physical identity, not the presentation of the receipt.
+            def canonical(report, cwd):
+                item = report["inputs"][0]
+                item["path"] = str((cwd / item["path"]).resolve())
+                return report
+
+            baseline = canonical(baseline, root)
+            source = Path(baseline["inputs"][0]["path"])
+            self.assertTrue(source.is_relative_to(root))
+            self.assertEqual(source.name, "otl-relations.toon")
+            raw = source.read_bytes()
+            self.assertEqual(sha256(raw).hexdigest(), baseline["inputs"][0]["sha256"])
+
+            # Hold the provider revision and command constant while changing
+            # cwd and introducing a conflicting filename.
+            moved = root / "relocated 日本語"
+            moved.mkdir()
+            decoy = moved / source.name
+            decoy.write_text("{broken", encoding="utf-8")
+            dial.write_text("0\n", encoding="utf-8")
+            self.assertEqual(canonical(call("validate", "--json").json(), root), baseline)
+            self.assertEqual(canonical(call("validate", "--json", cwd=moved).json(), moved), baseline)
+            self.assertNotEqual(decoy.read_bytes(), raw)
+            # An explicit broken input must not fall back to the shipped table.
+            rejected = call("validate", decoy.name, "--json", cwd=moved, code=1)
+            self.assertFalse(rejected.stdout.strip())
+            self.assertEqual(source.read_bytes(), raw)
+            self.assertEqual(decoy.read_text(encoding="utf-8"), "{broken")
+            self.assertEqual(canonical(call("validate", "--json", cwd=moved).json(), moved), baseline)
+
     def test_pinned_launcher(self):
         with tempfile.TemporaryDirectory(prefix="olnm-pinned-") as directory:
             root = Path(directory)
