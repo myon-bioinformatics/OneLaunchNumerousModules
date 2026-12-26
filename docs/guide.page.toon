@@ -182,37 +182,35 @@ blocks[3]:
               output,"mkdir -p \"$HOME/.local/share/olnm\"\ncurl -fL https://raw.githubusercontent.com/myon-bioinformatics/OneLaunchNumerousModules/main/olnm.py -o \"$HOME/.local/share/olnm/olnm.py\""
           - type: section
             title: ▶️ 実行
-            blocks[6]:
-              - type: card
-                title: 📖 一覧
-                text: 全 251 本。区分・絵文字・説明・使い方の例。
-                blocks[1]{type,text}:
-                  output,"$ olnm ls\nmeta     📖 olnm           list one-liners (olnm git = one section)\nmeta     🔎 olnm_grep      search help text (olnm_grep json)\nmeta     🤔 olnm_like      closest names to a typo or fragment (olnm_like uvtets)\n…"
-              - type: card
-                title: 🗂️ 区分
-                text: 区分の名前だけ。olnm ls の絞り込みに使えます。
-                blocks[1]{type,text}:
-                  output,"$ olnm sections\nmeta uv python node bun git gh files text net system airgap hub docker tmux memo mise"
-              - type: card
-                title: 🔎 探す
-                text: 説明文から探します。
-                blocks[1]{type,text}:
-                  output,"$ olnm grep git\nmeta     🎛️ olnm_dial      show / set dial offline | local | mirror | github …\ngh       🐙 ghpr           🎛️ create PR (hubdial at offline..mirror, gh at github) (ghpr \"title\")\n…"
-              - type: card
-                title: 🤔 打ち間違い
-                text: 近い名前を出します。
-                blocks[1]{type,text}:
-                  output,"$ olnm like gti\nghi\njget\nhget\ngwip\ngtag"
-              - type: card
-                title: 👁️ 中身を見る
-                text: 動かす前に定義を読めます。
-                blocks[1]{type,text}:
-                  output,"$ olnm show gp\n# 🚀 gp: push current branch to origin (dial decides where), set upstream\ngp() { git push -u origin \"$(git branch --show-current)\" \"$@\"; }"
-              - type: card
-                title: 🧮 計算
-                text: 引用符なしで掛け算するときは mul。 まず架空の買い物を「6個 × 7円」として試せます。結果を 42 と照合すれば、普段のデータや他のコマンドを使わずに掛け算の動作を確かめられます。
-                blocks[1]{type,text}:
-                  output,"$ olnm calc 6 mul 7\n42"
+            blocks[1]:
+              - type: accordion
+                one: true
+                items[6]:
+                  - text: 📖 一覧
+                    note: 全 251 本。区分・絵文字・説明・使い方の例。
+                    open: true
+                    blocks[1]{type,text}:
+                      output,"$ olnm ls\nmeta     📖 olnm           list one-liners (olnm git = one section)\nmeta     🔎 olnm_grep      search help text (olnm_grep json)\nmeta     🤔 olnm_like      closest names to a typo or fragment (olnm_like uvtets)\n…"
+                  - text: 🗂️ 区分
+                    note: 区分の名前だけ。olnm ls の絞り込みに使えます。
+                    blocks[1]{type,text}:
+                      output,"$ olnm sections\nmeta uv python node bun git gh files text net system airgap hub docker tmux memo mise"
+                  - text: 🔎 探す
+                    note: 説明文から探します。
+                    blocks[1]{type,text}:
+                      output,"$ olnm grep git\nmeta     🎛️ olnm_dial      show / set dial offline | local | mirror | github …\ngh       🐙 ghpr           🎛️ create PR (hubdial at offline..mirror, gh at github) (ghpr \"title\")\n…"
+                  - text: 🤔 打ち間違い
+                    note: 近い名前を出します。
+                    blocks[1]{type,text}:
+                      output,"$ olnm like gti\nghi\njget\nhget\ngwip\ngtag"
+                  - text: 👁️ 中身を見る
+                    note: 動かす前に定義を読めます。
+                    blocks[1]{type,text}:
+                      output,"$ olnm show gp\n# 🚀 gp: push current branch to origin (dial decides where), set upstream\ngp() { git push -u origin \"$(git branch --show-current)\" \"$@\"; }"
+                  - text: 🧮 計算
+                    note: 引用符なしで掛け算するときは mul。 まず架空の買い物を「6個 × 7円」として試せます。結果を 42 と照合すれば、普段のデータや他のコマンドを使わずに掛け算の動作を確かめられます。
+                    blocks[1]{type,text}:
+                      output,"$ olnm calc 6 mul 7\n42"
   - type: section
     title: 🔗 リンク
     blocks[1]:
