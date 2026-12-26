@@ -956,15 +956,18 @@ for candidate in importlib.metadata.distributions():
 if owner is None:
     print(f"olnm: no installed console script {command}", file=sys.stderr)
     sys.exit(127)
-shipped = {pathlib.PurePosixPath(str(item)).parts[0].removesuffix(".py") for item in owner.files or () if str(item).endswith(".py")}
-spec = importlib.util.find_spec(module) if module.split(".")[0] in shipped else None
-if spec is None or not spec.origin:
+shipped = {pathlib.Path(owner.locate_file(item)).resolve() for item in owner.files or () if str(item).endswith(".py")}
+relative = pathlib.PurePosixPath(*module.split("."))
+candidates = {pathlib.Path(owner.locate_file(path)).resolve() for path in
+              (relative.with_suffix(".py"), relative / "__init__.py")}
+spec = importlib.util.find_spec(module) if candidates & shipped else None
+if spec is None or not spec.origin or pathlib.Path(spec.origin).resolve() not in shipped:
     sys.argv = [command, module, *rest]
     sys.exit(entry.load()())
 origin = pathlib.Path(spec.origin)
 if spec.submodule_search_locations is not None:
     origin = origin.with_name("__main__.py")
-if not origin.is_file() or "__main__" not in origin.read_text(encoding="utf-8"):
+if origin.resolve() not in shipped or not origin.is_file() or "__main__" not in origin.read_text(encoding="utf-8"):
     print(f"olnm: {module} has no command entry (if __name__ == '__main__')", file=sys.stderr)
     sys.exit(127)
 sys.argv = [module, *rest]
