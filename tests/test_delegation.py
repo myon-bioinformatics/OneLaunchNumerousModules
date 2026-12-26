@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-from tests.cli_support import cli_args, fleet_check, utf8_child_env
+from tests.cli_support import cli_args, fleet_check, scratch_olnm, utf8_child_env
 
 Command = cli_args.Command
 run_cli = cli_args.run_cli
@@ -181,9 +181,7 @@ class TestMise(unittest.TestCase):
     def setUp(self):
         global olnm
         olnm = importlib.import_module('olnm')
-        self.tmp = tempfile.TemporaryDirectory(prefix='olnm mise ')
-        self.addCleanup(self.tmp.cleanup)
-        self.work = Path(self.tmp.name)
+        self.work, self.env = scratch_olnm(self, 'olnm mise ', PYTHONPATH=str(ROOT), OLNM_PY=str(ROOT/'olnm.py'))
         self.bin = self.work / 'bin'; self.bin.mkdir()
         self.fake = self.bin / 'mise'
         self.fake.write_text('#!' + sys.executable + '\n' + '''import json,os,sys
@@ -195,10 +193,7 @@ print(json.dumps({"argv":sys.argv[1:], "cwd":os.getcwd(), "stdin":sys.stdin.read
 sys.exit(int(os.environ.get("FAKE_MISE_EXIT", "0")))
 ''')
         self.fake.chmod(0o755)
-        self.env = dict(os.environ, PATH=str(self.bin)+os.pathsep+os.environ['PATH'],
-                        PYTHONPATH=str(ROOT), OLNM_PY=str(ROOT/'olnm.py'),
-                        OLNM_HOME=str(self.work/'state'), DIAL_FILE=str(self.work/'dial'),
-                        GIT_CONFIG_GLOBAL=str(self.work/'gitconfig'))
+        self.env['PATH'] = str(self.bin)+os.pathsep+os.environ['PATH']
 
     def cli(self, *args, input='payload\n', env=None):
         return run_cli(ROOT / 'olnm.py', *args, cwd=self.work, stdin=input, env=utf8_child_env(env or self.env), timeout=15)
@@ -301,10 +296,10 @@ class StdlibCommands(unittest.TestCase):
     def setUp(self):
         global olnm
         olnm=importlib.import_module('olnm')
-        self.tmp=tempfile.TemporaryDirectory(prefix='olnm stdlib ');self.addCleanup(self.tmp.cleanup)
-        self.work=Path(self.tmp.name);self.bin=self.work/'bin';self.bin.mkdir()
+        self.work,self.env=scratch_olnm(self,'olnm stdlib ',PYTHONPATH=str(ROOT),OLNM_PY=str(ROOT/'olnm.py'))
+        self.bin=self.work/'bin';self.bin.mkdir()
         self.uv=self.bin/'uv';self.uv.write_text('#!'+sys.executable+'\nimport os,json,sys\nprint(json.dumps({"argv":sys.argv[1:],"stdin":sys.stdin.read(),"cwd":os.getcwd()}))\nprint("backend diagnostic",file=sys.stderr)\nsys.exit(int(os.environ.get("BACKEND_EXIT","0")))\n');self.uv.chmod(0o755)
-        self.env=dict(os.environ,PATH=str(self.bin)+os.pathsep+os.environ['PATH'],PYTHONPATH=str(ROOT),OLNM_PY=str(ROOT/'olnm.py'),DIAL_FILE=str(self.work/'dial'),OLNM_HOME=str(self.work/'state'))
+        self.env['PATH']=str(self.bin)+os.pathsep+os.environ['PATH']
 
     def cli(self,*args,env=None):
         return run_cli(ROOT/'olnm.py',*args,cwd=self.work,env=utf8_child_env(env or self.env),stdin='stdin text',timeout=15)
@@ -448,15 +443,11 @@ class TestBundledYourself(unittest.TestCase):
     def setUp(self):
         global olnm
         olnm = importlib.import_module('olnm')
-        self.tmp = tempfile.TemporaryDirectory(prefix='olnm yourself ')
-        self.addCleanup(self.tmp.cleanup)
-        self.work = Path(self.tmp.name)
+        self.work, self.env = scratch_olnm(self, 'olnm yourself ')
         # Only olnm.py is carried to a different directory. No source clone on sys.path.
         self.source = self.work / 'olnm.py'
         shutil.copyfile(ROOT / 'olnm.py', self.source)
-        self.env = dict(os.environ, OLNM_PY=str(self.source),
-                        OLNM_HOME=str(self.work/'state'), DIAL_FILE=str(self.work/'dial'),
-                        GIT_CONFIG_GLOBAL=str(self.work/'gitconfig'))
+        self.env['OLNM_PY'] = str(self.source)
         self.env.pop('PYTHONPATH',None)
 
     def cli(self,*args):

@@ -11,7 +11,6 @@ import select
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from unittest import mock
 
@@ -19,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-from tests.cli_support import cli_args, fleet_check, utf8_child_env
+from tests.cli_support import cli_args, fleet_check, scratch_olnm, utf8_child_env
 
 Command = cli_args.Command
 run_cli = cli_args.run_cli
@@ -35,11 +34,7 @@ class TestInputAssistance(unittest.TestCase):
         # Importing olnm at collection time would capture the caller's real HOME.
         global olnm
         olnm = importlib.import_module('olnm')
-        self.tmp = tempfile.TemporaryDirectory(prefix="olnm assist ")
-        self.addCleanup(self.tmp.cleanup)
-        self.work = Path(self.tmp.name)
-        self.env = dict(os.environ, OLNM_HOME=str(self.work / "state"),
-                        DIAL_FILE=str(self.work / "dial"), GIT_CONFIG_GLOBAL=str(self.work / "gitconfig"))
+        self.work, self.env = scratch_olnm(self, "olnm assist ")
         self.source = ROOT / "olnm.py"
 
     def cli(self, *args, input=None):
@@ -312,11 +307,7 @@ SOURCE = ROOT / 'olnm.py'
 
 class TestCalculator(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix='olnm calculator ')
-        self.addCleanup(self.tmp.cleanup)
-        self.work = Path(self.tmp.name)
-        self.env = dict(os.environ, OLNM_PY=str(SOURCE), PYTHONPATH=str(ROOT),
-                        OLNM_HOME=str(self.work / 'state'), DIAL_FILE=str(self.work / 'dial'))
+        self.work, self.env = scratch_olnm(self, 'olnm calculator ', OLNM_PY=str(SOURCE), PYTHONPATH=str(ROOT))
         # Wildcards must actually match: do not test only an empty directory.
         for name in ('alpha', 'two words', '2**10'):
             (self.work / name).touch()
