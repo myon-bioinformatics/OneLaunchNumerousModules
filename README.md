@@ -361,7 +361,8 @@ olnm sakanalytics sakalib.moshimo_box --converse 0.6 --inverse 0.7 --contraposit
 
 - 起動するのは、そのコマンドを配っている配布物に入っているモジュール（checkout では、その checkout の中の `.py`。`tests/` と `vendor/` は除く）だけ。
 - それ以外の点入りの引数（`README.md`、`a.json`、`os.path`）は、これまでどおりコマンドの引数として渡す。
-- `if __name__ == "__main__":` を持たないモジュールは 127 で止まる。終了コードはモジュールのものをそのまま返す。
+- `if __name__ == "__main__":` が無くても、トップレベルに `main()`（または `_main()`）があればそれを呼ぶ（残りの引数を渡し、戻り値が終了コード）。どちらも無いモジュールは 127 で止まる。
+- 終了コードはモジュールのものをそのまま返す。
 - Aoi は自分で点つなぎを解決する（`olnm aoi research.unitcalc`）ので、そのまま Aoi に渡す。
 
 呼べるモジュールは `--modules` で一覧できる（名前と、モジュールの説明の 1 行目）。ファイルを文字として読むだけで、import も実行もしない。
@@ -370,6 +371,9 @@ olnm sakanalytics sakalib.moshimo_box --converse 0.6 --inverse 0.7 --contraposit
 olnm btk --modules
 olnm sakanalytics --modules
 ```
+
+⌨ 一覧を一度出すと、その名前が Tab 補完に出る（`olnm btk btk<Tab>`、`btk btk<Tab>`）。補完は覚えた一覧を読むだけで、何も起動しない。
+固定 SHA や checkout の場所が変わると古い一覧は使わないので、もう一度 `--modules` を出す。
 
 単一ファイルのツール（`xprobe` など）は点つなぎのモジュールを持たないので、その旨を表示する。
 

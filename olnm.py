@@ -938,6 +938,39 @@ _STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '38
 # END STDLIB TOOL SOURCES
 
 
+def _modules_file(command: str) -> Path:
+    return OLNM_HOME / "modules" / f"{command}.txt"
+
+
+def _list_modules(argv: list[str], command: str, source: str, env=None) -> int:
+    """Run a `--modules` listing, show it, and remember the names for Tab completion (first line: where they came from)."""
+    done = subprocess.run(argv, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    sys.stdout.write(done.stdout)
+    if done.returncode == 0:
+        with contextlib.suppress(OSError):
+            _modules_file(command).parent.mkdir(parents=True, exist_ok=True)
+            _modules_file(command).write_text("\n".join([source, *(line.split()[1] for line in done.stdout.splitlines() if line.startswith("🧭 "))]) + "\n",
+                                              encoding="utf-8")
+    return done.returncode
+
+
+def _known_modules(tool: str) -> list[str]:
+    """Module names a previous `olnm TOOL --modules` remembered for the same pinned commit or checkout; nothing is run."""
+    if tool in _STDLIB_TOOLS:
+        repo, command, source = _STDLIB_TOOLS[tool]["repo"], _STDLIB_TOOLS[tool]["command"], _STDLIB_TOOLS[tool]["commit"]
+    elif tool in _CHECKOUT_TOOLS and tool != "aoi":
+        repo, command, source = _CHECKOUT_TOOLS[tool], tool, ""
+    else:
+        return []
+    if root := os.environ.get("OLNM_CHECKOUTS"):
+        source = f"checkout {Path(root).expanduser().resolve() / repo}"
+    try:
+        remembered, *names = _modules_file(command).read_text(encoding="utf-8").splitlines()
+    except (OSError, ValueError):
+        return []
+    return names if source and remembered == source else []
+
+
 def _dotted(args) -> bool:
     """The first argument reads as a dotted module path (pkg.module); the provider side decides whether it is one."""
     return bool(args) and re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", args[0], re.ASCII) is not None
@@ -946,7 +979,7 @@ def _dotted(args) -> bool:
 # Inside the pinned tool environment: run MODULE as `python -m` would, but only when the distribution that owns the
 # console script COMMAND ships it. Anything else (README.md, a.json) is an ordinary argument of COMMAND.
 _MODULE = """
-import importlib.metadata, importlib.util, pathlib, runpy, sys
+import ast, importlib, importlib.metadata, importlib.util, inspect, pathlib, runpy, sys
 command, module, *rest = sys.argv[1:]
 owner = entry = None
 for candidate in importlib.metadata.distributions():
@@ -957,14 +990,23 @@ if owner is None:
     print(f"olnm: no installed console script {command}", file=sys.stderr)
     sys.exit(127)
 shipped = {pathlib.Path(owner.locate_file(item)).resolve() for item in owner.files or () if str(item).endswith(".py")}
+def entry_kind(path, text):
+    # "run": started as __main__ (a guard, or a package's __main__.py); "call": no guard but a top-level main()/_main()
+    if path.name == "__main__.py" or "__main__" in text:
+        return "run"
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+    return "call" if any(isinstance(node, ast.FunctionDef) and node.name in ("main", "_main") for node in tree.body) else None
 if module == "--modules":  # 📖 what the dotted route can start: shipped files with a command entry, read as text only
-    import ast
     found = []
     for item in sorted(str(item) for item in owner.files or () if str(item).endswith(".py")):
         parts = pathlib.PurePosixPath(item).with_suffix("").parts
         parts = parts[:-1] if parts[-1] == "__main__" else parts
-        text = pathlib.Path(owner.locate_file(item)).read_text(encoding="utf-8", errors="replace")
-        if len(parts) > 1 and parts[-1] != "__init__" and all(part.isidentifier() for part in parts) and "__main__" in text:
+        path = pathlib.Path(owner.locate_file(item))
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if len(parts) > 1 and parts[-1] != "__init__" and all(part.isidentifier() for part in parts) and entry_kind(path, text):
             try:
                 about = (ast.get_docstring(ast.parse(text)) or "").strip().splitlines()[:1]
             except SyntaxError:
@@ -987,11 +1029,18 @@ if spec is None or not spec.origin or pathlib.Path(spec.origin).resolve() not in
 origin = pathlib.Path(spec.origin)
 if spec.submodule_search_locations is not None:
     origin = origin.with_name("__main__.py")
-if origin.resolve() not in shipped or not origin.is_file() or "__main__" not in origin.read_text(encoding="utf-8"):
-    print(f"olnm: {module} has no command entry (if __name__ == '__main__')", file=sys.stderr)
+kind = entry_kind(origin, origin.read_text(encoding="utf-8")) if origin.resolve() in shipped and origin.is_file() else None
+if kind is None:
+    print(f"olnm: {module} has no command entry (if __name__ == '__main__', or main())", file=sys.stderr)
     sys.exit(127)
 sys.argv = [module, *rest]
-runpy.run_module(module, run_name="__main__", alter_sys=True)
+if kind == "run":
+    runpy.run_module(module, run_name="__main__", alter_sys=True)
+    sys.exit(0)
+target = importlib.import_module(module)
+target = getattr(target, "main", None) or target._main
+takes = [p for p in inspect.signature(target).parameters.values() if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)]
+sys.exit(target(rest) if takes else target())
 """
 
 
@@ -1014,7 +1063,8 @@ def _stdlib_tool(name: str, *args: str) -> int:
     # 🧭 `olnm btk btklib.hit_probe ARGS`: the dotted name is the import path of a module the provider ships.
     # 📖 `olnm btk --modules` lists them.
     launch = ["python", "-P", "-c", _MODULE, command] if _dotted(args) or args[:1] == ("--modules",) else [command]
-    return subprocess.run([executable, *offline, "tool", "run", "--from", source, *launch, *args], env=env).returncode
+    argv = [executable, *offline, "tool", "run", "--from", source, *launch, *args]
+    return _list_modules(argv, command, tool["commit"], env) if args[:1] == ("--modules",) else subprocess.run(argv, env=env).returncode
 
 
 def _stdlib_command(name: str):
@@ -1049,7 +1099,7 @@ _CHECKOUT_TOOLS = {
 
 # Resolve the provider's console script in the child, never import it into OLNM.
 _CONSOLE = """
-import importlib, pathlib, sys, tomllib
+import ast, importlib, inspect, pathlib, runpy, sys, tomllib
 root, command = sys.argv[1:3]
 sys.argv = [command, *sys.argv[3:]]
 try:
@@ -1061,8 +1111,16 @@ try:
     module, function = entry.split(":")
     if not all(part.isidentifier() for part in [*module.split("."), function]):
         raise ValueError(entry)
+    def entry_kind(path, text):
+        # "run": started as __main__ (a guard, or a package's __main__.py); "call": no guard but a top-level main()/_main()
+        if path.name == "__main__.py" or "__main__" in text:
+            return "run"
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            return None
+        return "call" if any(isinstance(node, ast.FunctionDef) and node.name in ("main", "_main") for node in tree.body) else None
     if sys.argv[1:2] == ["--modules"] and command != "aoi":  # 📖 the checkout's files with a command entry, read as text only
-        import ast
         base = pathlib.Path(root).resolve()
         found = []
         for path in sorted(base.rglob("*.py")):
@@ -1072,7 +1130,7 @@ try:
                     or not all(part.isidentifier() and part.isascii() for part in parts)):
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")
-            if "__main__" in text:
+            if entry_kind(path, text):
                 try:
                     about = (ast.get_docstring(ast.parse(text)) or "").strip().splitlines()[:1]
                 except SyntaxError:
@@ -1092,14 +1150,20 @@ try:
         source = next((path for path in (base.joinpath(*dotted).with_suffix(".py"), base.joinpath(*dotted, "__main__.py"))
                        if path.is_file() and path.resolve().is_relative_to(base)), None)
         if source is not None:
-            if "__main__" not in source.read_text(encoding="utf-8"):
-                print(f"{root}: {sys.argv[1]} has no command entry (if __name__ == '__main__')", file=sys.stderr)
+            kind = entry_kind(source, source.read_text(encoding="utf-8"))
+            if kind is None:
+                print(f"{root}: {sys.argv[1]} has no command entry (if __name__ == '__main__', or main())", file=sys.stderr)
                 sys.exit(127)
-            import runpy
             sys.path.insert(0, root)
             sys.argv = sys.argv[1:]
-            runpy.run_module(".".join(dotted), run_name="__main__", alter_sys=True)
-            sys.exit(0)
+            if kind == "run":
+                runpy.run_module(".".join(dotted), run_name="__main__", alter_sys=True)
+                sys.exit(0)
+            target = importlib.import_module(".".join(dotted))
+            target = getattr(target, "main", None) or target._main
+            takes = [p for p in inspect.signature(target).parameters.values()
+                     if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)]
+            sys.exit(target(sys.argv[1:]) if takes else target())
     if not (pathlib.Path(root, *module.split(".")).with_suffix(".py").is_file()
             or pathlib.Path(root, *module.split("."), "__init__.py").is_file()):
         raise FileNotFoundError(module)
@@ -1124,7 +1188,10 @@ sys.exit(target())
 
 def _run_checkout(directory: Path, command: str, args, *, offline: bool = False) -> int:
     env = dict(os.environ, UV_OFFLINE="1") if offline else None
-    return subprocess.run([sys.executable, "-P", "-c", _CONSOLE, str(directory), command, *args], env=env).returncode
+    argv = [sys.executable, "-P", "-c", _CONSOLE, str(directory), command, *args]
+    if tuple(args[:1]) == ("--modules",) and command != "aoi":
+        return _list_modules(argv, command, f"checkout {directory}", env)
+    return subprocess.run(argv, env=env).returncode
 
 
 def _local_provider(repo: str, command: str, args: tuple[str, ...]) -> int:
@@ -1255,11 +1322,16 @@ def calc(expression: str) -> int | float:
 
 
 def _completion(words: list[str], *, parser: argparse.ArgumentParser | None = None) -> list[str]:
-    """Pure completion: no filesystem scans, service calls or execution."""
+    """Pure completion: no filesystem scans, service calls or execution (module names: one remembered `--modules` list)."""
     command, *tokens = words or ["olnm", ""]
     if not tokens:
         tokens = [""]
     prefix = tokens[-1]
+    # 🧭 olnm btk btk<Tab> / btk btk<Tab>: the dotted modules that tool's last --modules listed, plus --modules itself.
+    tool = tokens[0] if command == "olnm" and len(tokens) == 2 else command if len(tokens) == 1 else ""
+    if tool in _STDLIB_TOOLS or (tool in _CHECKOUT_TOOLS and tool != "aoi"):
+        if found := sorted(n for n in [*_known_modules(tool), "--modules"] if n.startswith(prefix) and (prefix or n != "--modules")):
+            return found
     match command, tokens:
         case ("yourself", rest) | ("olnm", ["yourself", *rest]) | ("olnm", ["run", "yourself", *rest]) if rest:
             return _yourself_completion(rest)

@@ -847,6 +847,10 @@ class DottedModuleRoute(unittest.TestCase):
 
     TOOL = "import sys\nif __name__ == '__main__':\n    print('tool', sys.argv[1:], __name__)\n    raise SystemExit(5)\n"
     QUIET = "VALUE = 1\n"
+    # No guard, but a top-level main(): called with the remaining arguments, its return value is the exit code.
+    CALLED = "import sys\ndef main(argv=None):\n    print('called', argv, sys.argv[0], __name__)\n    return 6\n"
+    BARE = "def _main():\n    print('bare')\n"
+    NESTED = "class Tool:\n    def main(self):\n        return 9\n"
     PROVIDER = "import sys, json\ndef run():\n    print(json.dumps(sys.argv))\n    return 7\n"
 
     def run_olnm(self, *args, env):
@@ -859,7 +863,8 @@ class DottedModuleRoute(unittest.TestCase):
             uv.write_text("#!" + sys.executable + "\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n")
             uv.chmod(0o755)
             env = {key: value for key, value in os.environ.items() if key != "OLNM_CHECKOUTS"}
-            env.update(PATH=directory + os.pathsep + os.environ["PATH"], HOME=directory, XDG_CONFIG_HOME=directory)
+            env.update(PATH=directory + os.pathsep + os.environ["PATH"], HOME=directory, XDG_CONFIG_HOME=directory,
+                       OLNM_HOME=directory + "/.olnm")
             tool = olnm._STDLIB_TOOLS["btk"]
             source = "git+https://github.com/myon-bioinformatics/BrowserTestKit.git@" + tool["commit"]
             sent = json.loads(self.run_olnm("btk", "btklib.hit_probe", "a b", "$(exit 9)", env=env).stdout)
@@ -867,6 +872,7 @@ class DottedModuleRoute(unittest.TestCase):
                              ["--from", source, "python", "-P", "-c", olnm._MODULE, "btk", "btklib.hit_probe", "a b", "$(exit 9)"])
             sent = json.loads(self.run_olnm("btk", "--modules", env=env).stdout)
             self.assertEqual(sent[sent.index("--from"):], ["--from", source, "python", "-P", "-c", olnm._MODULE, "btk", "--modules"])
+            self.assertEqual((Path(directory) / ".olnm/modules/btk.txt").read_text(), tool["commit"] + "\n")
             for plain in (["observe", "x.y"], ["--help"], [], [".hidden.py"], ["a..b"], ["1a.b"], ["a.b-c"], ["observe", "--modules"]):
                 sent = json.loads(self.run_olnm("btk", *plain, env=env).stdout)
                 self.assertEqual(sent[sent.index("--from"):], ["--from", source, "btk", *plain], plain)
@@ -893,7 +899,11 @@ class DottedModuleRoute(unittest.TestCase):
             info.mkdir()
             (info / "METADATA").write_text("Metadata-Version: 2.1\nName: demo\nVersion: 1\n")
             (info / "entry_points.txt").write_text("[console_scripts]\ndemo = demo:run\n")
+            (base / "demolib/called.py").write_text(self.CALLED)
+            (base / "demolib/bare.py").write_text(self.BARE)
+            (base / "demolib/nested.py").write_text(self.NESTED)
             (info / "RECORD").write_text("demo.py,,\ndemolib/__init__.py,,\ndemolib/tool.py,,\ndemolib/quiet.py,,\n"
+                                         "demolib/called.py,,\ndemolib/bare.py,,\ndemolib/nested.py,,\n"
                                          "demolib/pkg/__init__.py,,\ndemo-1.dist-info/METADATA,,\n")
 
             def launch(*args, shadowed=False):
@@ -913,12 +923,18 @@ class DottedModuleRoute(unittest.TestCase):
             quiet = launch("demo", "demolib.quiet")
             self.assertEqual((quiet.returncode, quiet.stdout), (127, ""))
             self.assertIn("no command entry", quiet.stderr)
+            # 🧭 no guard, but a top-level main()/_main(): called, not started as __main__; a method named main is no entry.
+            called = launch("demo", "demolib.called", "a b", "--x")
+            self.assertEqual((called.returncode, called.stdout), (6, "called ['a b', '--x'] demolib.called demolib.called\n"), called.stderr)
+            bare = launch("demo", "demolib.bare", "ignored")
+            self.assertEqual((bare.returncode, bare.stdout), (0, "bare\n"), bare.stderr)
+            self.assertEqual(launch("demo", "demolib.nested").returncode, 127)
             self.assertEqual(launch("absent", "demolib.tool").returncode, 127)
             # 📖 --modules lists exactly what the route can start: shipped, dotted, with a command entry.
             listed = launch("demo", "--modules")
             self.assertEqual(listed.returncode, 0, listed.stderr)
             names = [line.split()[1] for line in listed.stdout.splitlines()]
-            self.assertIn("demolib.tool", names)
+            self.assertEqual(names, ["demolib.bare", "demolib.called", "demolib.tool"])
             self.assertTrue(all(line.startswith("🧭 ") for line in listed.stdout.splitlines()))
             for hidden in ("demo", "demolib", "demolib.quiet", "demolib.foreign", "stray", "stray.tool"):
                 self.assertNotIn(hidden, names)
@@ -944,7 +960,9 @@ class DottedModuleRoute(unittest.TestCase):
                 (root / "vendor/tool.py").write_text(self.TOOL)
                 (root / "lib/escape.py").symlink_to(outside)
                 (root / "lib/doc.py").write_text('"""First line.\n\nMore."""\n' + self.TOOL)
-            env = dict(os.environ, OLNM_CHECKOUTS=directory)
+                (root / "lib/called.py").write_text(self.CALLED)
+                (root / "lib/nested.py").write_text(self.NESTED)
+            env = dict(os.environ, OLNM_CHECKOUTS=directory, OLNM_HOME=directory + "/.olnm")
             for name in ("btk", "ssis"):
                 with self.subTest(name=name):
                     for module in ("lib.tool", "lib.deep.tool"):
@@ -957,9 +975,22 @@ class DottedModuleRoute(unittest.TestCase):
                     self.assertEqual((quiet.returncode, quiet.stdout), (127, ""))
                     listed = self.run_olnm(name, "--modules", env=env)
                     self.assertEqual((listed.returncode, listed.stdout.splitlines()),
-                                     (0, ["🧭 lib.deep.tool", "🧭 lib.doc  First line.", "🧭 lib.tool"]), listed.stderr)
+                                     (0, ["🧭 lib.called", "🧭 lib.deep.tool", "🧭 lib.doc  First line.", "🧭 lib.tool"]), listed.stderr)
+                    called = self.run_olnm(name, "lib.called", "a b", "--x", env=env)
+                    self.assertEqual((called.returncode, called.stdout), (6, "called ['a b', '--x'] lib.called lib.called\n"), called.stderr)
+                    self.assertEqual(self.run_olnm(name, "lib.nested", env=env).returncode, 127)
             kept = self.run_olnm("aoi", "--modules", env=env)
             self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, ["aoi", "--modules"]))
+            # ⌨ Tab: the names the last --modules listed, only while the checkout (or pinned commit) is the one it listed.
+            done = self.run_olnm("complete", "olnm", "btk", "lib.d", env=env)
+            self.assertEqual(done.stdout.split(), ["lib.deep.tool", "lib.doc"], done.stderr)
+            self.assertEqual(self.run_olnm("complete", "btk", "lib.c", env=env).stdout.split(), ["lib.called"])
+            self.assertEqual(self.run_olnm("complete", "olnm", "btk", "--m", env=env).stdout.split(), ["--modules"])
+            self.assertEqual(self.run_olnm("complete", "olnm", "aoi", "lib.", env=env).stdout.split(), [])
+            self.assertEqual(self.run_olnm("complete", "olnm", "btk", "lib.tool", "lib.", env=env).stdout.split(), [])
+            for other in ({"OLNM_CHECKOUTS": directory + "/elsewhere"}, {"OLNM_CHECKOUTS": ""}):
+                stale = self.run_olnm("complete", "olnm", "btk", "lib.d", env={**env, **other})
+                self.assertEqual(stale.stdout.split(), [], other)
             # Aoi resolves dotted names itself (research.unitcalc): its own entry receives them.
             kept = self.run_olnm("aoi", "lib.tool", "rest", env=env)
             self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, ["aoi", "lib.tool", "rest"]))
