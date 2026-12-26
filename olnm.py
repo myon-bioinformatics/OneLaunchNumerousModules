@@ -957,6 +957,26 @@ if owner is None:
     print(f"olnm: no installed console script {command}", file=sys.stderr)
     sys.exit(127)
 shipped = {pathlib.Path(owner.locate_file(item)).resolve() for item in owner.files or () if str(item).endswith(".py")}
+if module == "--modules":  # 📖 what the dotted route can start: shipped files with a command entry, read as text only
+    import ast
+    found = []
+    for item in sorted(str(item) for item in owner.files or () if str(item).endswith(".py")):
+        parts = pathlib.PurePosixPath(item).with_suffix("").parts
+        parts = parts[:-1] if parts[-1] == "__main__" else parts
+        text = pathlib.Path(owner.locate_file(item)).read_text(encoding="utf-8", errors="replace")
+        if len(parts) > 1 and parts[-1] != "__init__" and all(part.isidentifier() for part in parts) and "__main__" in text:
+            try:
+                about = (ast.get_docstring(ast.parse(text)) or "").strip().splitlines()[:1]
+            except SyntaxError:
+                about = []
+            found.append("🧭 " + ".".join(parts) + "".join("  " + line[:96] for line in about))
+    if not found:
+        print(f"olnm: {command} ships no dotted module with a command entry", file=sys.stderr)
+    try:
+        print("\\n".join(found), end="\\n" if found else "")
+    except BrokenPipeError:
+        sys.stderr.close()
+    sys.exit(0)
 relative = pathlib.PurePosixPath(*module.split("."))
 candidates = {pathlib.Path(owner.locate_file(path)).resolve() for path in
               (relative.with_suffix(".py"), relative / "__init__.py")}
@@ -992,7 +1012,8 @@ def _stdlib_tool(name: str, *args: str) -> int:
     # A nested uv invocation also needs the offline restriction.
     env = dict(os.environ, UV_OFFLINE="1") if offline and name == "onto" else None
     # 🧭 `olnm btk btklib.hit_probe ARGS`: the dotted name is the import path of a module the provider ships.
-    launch = ["python", "-P", "-c", _MODULE, command] if _dotted(args) else [command]
+    # 📖 `olnm btk --modules` lists them.
+    launch = ["python", "-P", "-c", _MODULE, command] if _dotted(args) or args[:1] == ("--modules",) else [command]
     return subprocess.run([executable, *offline, "tool", "run", "--from", source, *launch, *args], env=env).returncode
 
 
@@ -1040,6 +1061,30 @@ try:
     module, function = entry.split(":")
     if not all(part.isidentifier() for part in [*module.split("."), function]):
         raise ValueError(entry)
+    if sys.argv[1:2] == ["--modules"] and command != "aoi":  # 📖 the checkout's files with a command entry, read as text only
+        import ast
+        base = pathlib.Path(root).resolve()
+        found = []
+        for path in sorted(base.rglob("*.py")):
+            parts = path.relative_to(base).with_suffix("").parts
+            parts = parts[:-1] if parts[-1] == "__main__" else parts
+            if (len(parts) < 2 or parts[-1] == "__init__" or parts[0] in ("tests", "vendor") or not path.resolve().is_relative_to(base)
+                    or not all(part.isidentifier() and part.isascii() for part in parts)):
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            if "__main__" in text:
+                try:
+                    about = (ast.get_docstring(ast.parse(text)) or "").strip().splitlines()[:1]
+                except SyntaxError:
+                    about = []
+                found.append("🧭 " + ".".join(parts) + "".join("  " + line[:96] for line in about))
+        if not found:
+            print(f"{root}: no dotted module with a command entry", file=sys.stderr)
+        try:
+            print("\\n".join(found), end="\\n" if found else "")
+        except BrokenPipeError:
+            sys.stderr.close()
+        sys.exit(0)
     # 🧭 A dotted first argument that is a module file of this checkout runs as `python -m` would (not tests/, vendor/).
     dotted = sys.argv[1].split(".") if len(sys.argv) > 1 and sys.argv[1].count(".") and command != "aoi" else []
     if dotted and all(part.isidentifier() and part.isascii() for part in dotted) and dotted[0] not in ("tests", "vendor"):

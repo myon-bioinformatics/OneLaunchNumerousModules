@@ -865,7 +865,9 @@ class DottedModuleRoute(unittest.TestCase):
             sent = json.loads(self.run_olnm("btk", "btklib.hit_probe", "a b", "$(exit 9)", env=env).stdout)
             self.assertEqual(sent[sent.index("--from"):],
                              ["--from", source, "python", "-P", "-c", olnm._MODULE, "btk", "btklib.hit_probe", "a b", "$(exit 9)"])
-            for plain in (["observe", "x.y"], ["--help"], [], [".hidden.py"], ["a..b"], ["1a.b"], ["a.b-c"]):
+            sent = json.loads(self.run_olnm("btk", "--modules", env=env).stdout)
+            self.assertEqual(sent[sent.index("--from"):], ["--from", source, "python", "-P", "-c", olnm._MODULE, "btk", "--modules"])
+            for plain in (["observe", "x.y"], ["--help"], [], [".hidden.py"], ["a..b"], ["1a.b"], ["a.b-c"], ["observe", "--modules"]):
                 sent = json.loads(self.run_olnm("btk", *plain, env=env).stdout)
                 self.assertEqual(sent[sent.index("--from"):], ["--from", source, "btk", *plain], plain)
 
@@ -912,6 +914,17 @@ class DottedModuleRoute(unittest.TestCase):
             self.assertEqual((quiet.returncode, quiet.stdout), (127, ""))
             self.assertIn("no command entry", quiet.stderr)
             self.assertEqual(launch("absent", "demolib.tool").returncode, 127)
+            # 📖 --modules lists exactly what the route can start: shipped, dotted, with a command entry.
+            listed = launch("demo", "--modules")
+            self.assertEqual(listed.returncode, 0, listed.stderr)
+            names = [line.split()[1] for line in listed.stdout.splitlines()]
+            self.assertIn("demolib.tool", names)
+            self.assertTrue(all(line.startswith("🧭 ") for line in listed.stdout.splitlines()))
+            for hidden in ("demo", "demolib", "demolib.quiet", "demolib.foreign", "stray", "stray.tool"):
+                self.assertNotIn(hidden, names)
+            for name in names:
+                self.assertNotEqual(launch("demo", name).returncode, 127, name)
+            self.assertEqual(launch("absent", "--modules").returncode, 127)
 
     def test_checkouts_run_their_own_module_files_and_nothing_else(self):
         with tempfile.TemporaryDirectory(prefix="trusted roots ") as directory:
@@ -930,6 +943,7 @@ class DottedModuleRoute(unittest.TestCase):
                 (root / "tests/tool.py").write_text(self.TOOL)
                 (root / "vendor/tool.py").write_text(self.TOOL)
                 (root / "lib/escape.py").symlink_to(outside)
+                (root / "lib/doc.py").write_text('"""First line.\n\nMore."""\n' + self.TOOL)
             env = dict(os.environ, OLNM_CHECKOUTS=directory)
             for name in ("btk", "ssis"):
                 with self.subTest(name=name):
@@ -941,6 +955,11 @@ class DottedModuleRoute(unittest.TestCase):
                         self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, [name, argument, "rest"]), argument)
                     quiet = self.run_olnm(name, "lib.quiet", env=env)
                     self.assertEqual((quiet.returncode, quiet.stdout), (127, ""))
+                    listed = self.run_olnm(name, "--modules", env=env)
+                    self.assertEqual((listed.returncode, listed.stdout.splitlines()),
+                                     (0, ["🧭 lib.deep.tool", "🧭 lib.doc  First line.", "🧭 lib.tool"]), listed.stderr)
+            kept = self.run_olnm("aoi", "--modules", env=env)
+            self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, ["aoi", "--modules"]))
             # Aoi resolves dotted names itself (research.unitcalc): its own entry receives them.
             kept = self.run_olnm("aoi", "lib.tool", "rest", env=env)
             self.assertEqual((kept.returncode, json.loads(kept.stdout)), (7, ["aoi", "lib.tool", "rest"]))

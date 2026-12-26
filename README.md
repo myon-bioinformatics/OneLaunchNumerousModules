@@ -364,6 +364,15 @@ olnm sakanalytics sakalib.moshimo_box --converse 0.6 --inverse 0.7 --contraposit
 - `if __name__ == "__main__":` を持たないモジュールは 127 で止まる。終了コードはモジュールのものをそのまま返す。
 - Aoi は自分で点つなぎを解決する（`olnm aoi research.unitcalc`）ので、そのまま Aoi に渡す。
 
+呼べるモジュールは `--modules` で一覧できる（名前と、モジュールの説明の 1 行目）。ファイルを文字として読むだけで、import も実行もしない。
+
+```sh
+olnm btk --modules
+olnm sakanalytics --modules
+```
+
+単一ファイルのツール（`xprobe` など）は点つなぎのモジュールを持たないので、その旨を表示する。
+
 ### 命題・キャッシュ・クロスランタイムと横断計画
 
 ```sh
