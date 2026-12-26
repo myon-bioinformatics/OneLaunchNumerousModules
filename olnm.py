@@ -976,6 +976,24 @@ def _dotted(args) -> bool:
     return bool(args) and re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", args[0], re.ASCII) is not None
 
 
+# One structural entry classifier shared by both child launchers; no provider import for listing.
+_ENTRY_KIND = """
+def entry_kind(path, text):
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+    if path.name == "__main__.py":
+        return "run"
+    for node in tree.body:
+        if isinstance(node, ast.If) and isinstance(test := node.test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq):
+            for name, value in ((test.left, test.comparators[0]), (test.comparators[0], test.left)):
+                if isinstance(name, ast.Name) and name.id == "__name__" and isinstance(value, ast.Constant) and value.value == "__main__":
+                    return "run"
+    return "call" if any(isinstance(node, ast.FunctionDef) and node.name in ("main", "_main") for node in tree.body) else None
+"""
+
+
 # Inside the pinned tool environment: run MODULE as `python -m` would, but only when the distribution that owns the
 # console script COMMAND ships it. Anything else (README.md, a.json) is an ordinary argument of COMMAND.
 _MODULE = """
@@ -990,15 +1008,7 @@ if owner is None:
     print(f"olnm: no installed console script {command}", file=sys.stderr)
     sys.exit(127)
 shipped = {pathlib.Path(owner.locate_file(item)).resolve() for item in owner.files or () if str(item).endswith(".py")}
-def entry_kind(path, text):
-    # "run": started as __main__ (a guard, or a package's __main__.py); "call": no guard but a top-level main()/_main()
-    if path.name == "__main__.py" or "__main__" in text:
-        return "run"
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return None
-    return "call" if any(isinstance(node, ast.FunctionDef) and node.name in ("main", "_main") for node in tree.body) else None
+""" + _ENTRY_KIND + """
 if module == "--modules":  # 📖 what the dotted route can start: shipped files with a command entry, read as text only
     found = []
     for item in sorted(str(item) for item in owner.files or () if str(item).endswith(".py")):
@@ -1100,6 +1110,7 @@ _CHECKOUT_TOOLS = {
 # Resolve the provider's console script in the child, never import it into OLNM.
 _CONSOLE = """
 import ast, importlib, inspect, pathlib, runpy, sys, tomllib
+""" + _ENTRY_KIND + """
 root, command = sys.argv[1:3]
 sys.argv = [command, *sys.argv[3:]]
 try:
@@ -1111,15 +1122,6 @@ try:
     module, function = entry.split(":")
     if not all(part.isidentifier() for part in [*module.split("."), function]):
         raise ValueError(entry)
-    def entry_kind(path, text):
-        # "run": started as __main__ (a guard, or a package's __main__.py); "call": no guard but a top-level main()/_main()
-        if path.name == "__main__.py" or "__main__" in text:
-            return "run"
-        try:
-            tree = ast.parse(text)
-        except SyntaxError:
-            return None
-        return "call" if any(isinstance(node, ast.FunctionDef) and node.name in ("main", "_main") for node in tree.body) else None
     if sys.argv[1:2] == ["--modules"] and command != "aoi":  # 📖 the checkout's files with a command entry, read as text only
         base = pathlib.Path(root).resolve()
         found = []
