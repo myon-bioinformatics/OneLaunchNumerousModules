@@ -11,14 +11,13 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-from tests.cli_support import cli_args, utf8_child_env
+from tests.cli_support import cli_args, scratch_olnm, utf8_child_env
 
 Command = cli_args.Command
 run_cli = cli_args.run_cli
@@ -32,16 +31,8 @@ SOURCE = ROOT / "olnm.py"
 
 class IsolatedInvocation(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="olnm examples ")
-        self.addCleanup(self.tmp.cleanup)
-        self.work = Path(self.tmp.name)
-        self.env = dict(os.environ)
-        self.env.update(
-            OLNM_PY=str(SOURCE),
-            OLNM_HOME=str(self.work / "state"),
-            DIAL_FILE=str(self.work / "state" / "dial"),
-            GIT_CONFIG_GLOBAL=str(self.work / "gitconfig"),
-        )
+        self.work, self.env = scratch_olnm(self, "olnm examples ", OLNM_PY=str(SOURCE))
+        self.env["DIAL_FILE"] = str(self.work / "state" / "dial")
 
     def execute(self, *args, cwd=None, input=None, expected=0):
         result = subprocess.run(

@@ -1,6 +1,8 @@
 """Load the pinned CLI tools used by the unittest suite."""
+import os
 import runpy
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,3 +23,13 @@ def utf8_child_env(env):
             del child[key]
     child["PYTHONIOENCODING"] = "utf-8"
     return child
+
+
+def scratch_olnm(case, prefix, **env):
+    """(work, env) for one test: a scratch directory removed by case.addCleanup, and os.environ with olnm's
+    state kept inside it (OLNM_HOME=work/state, DIAL_FILE=work/dial, GIT_CONFIG_GLOBAL=work/gitconfig), then ENV."""
+    tmp = tempfile.TemporaryDirectory(prefix=prefix)
+    case.addCleanup(tmp.cleanup)
+    work = Path(tmp.name)
+    return work, {**os.environ, "OLNM_HOME": str(work / "state"), "DIAL_FILE": str(work / "dial"),
+                  "GIT_CONFIG_GLOBAL": str(work / "gitconfig"), **env}
