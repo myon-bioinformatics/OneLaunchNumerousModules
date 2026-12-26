@@ -934,7 +934,7 @@ def mise(*args: str) -> int:
 
 
 # BEGIN STDLIB TOOL SOURCES (reviewed commits, no registry or setup step for users)
-_STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '389cadf651a1e1b2dcc4f45bcd598f09ecc94940'}, 'cli_args': {'repo': 'cli_args', 'command': 'cli_args', 'commit': '7aa3b57ebf05e26182224ca23e7176efe9cac503'}, 'ghi': {'repo': 'gh_identity', 'command': 'ghi', 'commit': '0b3c7c038856cd4a91136da0b6045c8a66510486'}, 'markdown': {'repo': 'markdown', 'command': 'md-market', 'commit': 'f1f826c23c8015464e7c19c1bf9a457e6f5e911c'}, 'ascii_artist': {'repo': 'ascii_artist', 'command': 'ascii_artist', 'commit': '8dfee141a1dbd10a2762c6f1221cc60d8ee59aff'}, 'ontautology': {'repo': 'OnTautoLogy', 'command': 'ontautology', 'commit': 'a92a8bd68eda58dcff98ff4a3bd3a1eef154ab9c', 'extras': {'exchange': 'exchange'}}, 'onto': {'repo': 'ONTO', 'command': 'onto', 'distribution': 'onto-shared', 'commit': 'a8b50b00a4279f91911e1862f10e0052a919267c', 'extras': {'exchange': 'exchange'}}, 'erroroadrunner': {'repo': 'Err-o-RoadRunner', 'command': 'erroroadrunner', 'commit': '03435510477ca7d46e4acd31f46c76a4d45728ef'}, 'makimono': {'repo': 'MAKIMONO', 'command': 'makimono-portable-execution', 'commit': 'd24fae4ecd9bb4787fdd22d2542c03495b686e65', 'routes': {'portable-execution': 'makimono-portable-execution', 'jsonl-log-archive': 'makimono-jsonl-log-archive', 'budget-compression': 'makimono-budget-compression', 'chat-ui': 'makimono-chat-ui', 'frontends': 'makimono-frontends', 'trace-probe': 'makimono-trace-probe', 'stub-front': 'makimono-stub-front', 'docker-logs': 'makimono-docker-logs', 'source': 'makimono-source', 'rust-adapter': 'makimono-rust-adapter'}}, 'pythdragoras': {'repo': 'PythDRagoras', 'command': 'pythdragoras', 'commit': 'a870916ca0d6e708413a5e6e1c033be5da69d78f'}, 'cacherecycle': {'repo': 'CaChereCyCle', 'command': 'cacherecycle', 'commit': 'c8b93d0e594ec72c965d454e50844dea7eccdfaf'}, 'dragowing': {'repo': 'DRAgoWing', 'command': 'dragowing', 'commit': 'bb3103d8c6e46b9e0dd81ee781c92e5a709dd80c'}, 'sakanalytics': {'repo': 'SakAnalytics', 'command': 'sakanalytics', 'commit': '77f08afcf26ee9b2d49aeee620a7dfaa78adff7f'}, 'topontology': {'repo': 'TopOntoLogy', 'command': 'topontology', 'commit': 'c9a258b365f58909b8f092edeb32bc457b415a83'}, 'taxontoy': {'repo': 'TaxOntOy', 'command': 'taxontoy', 'commit': 'd47c99dc61238842ea715ae9bd3d4f044a9171e2'}, 'blueprobe': {'repo': 'BlueProbe', 'command': 'blueprobe', 'commit': 'b6de146c204a01015bafc23995317ddc59cb1934'}, 'evidence_gif': {'repo': 'BrowserTestKit', 'command': 'evidence-gif', 'commit': '53a7e0672e8339ed98dfdc62a209fd9088323343'}, 'btk': {'repo': 'BrowserTestKit', 'command': 'btk', 'commit': '53a7e0672e8339ed98dfdc62a209fd9088323343'}}
+_STDLIB_TOOLS = {'xprobe': {'repo': 'xprobe', 'command': 'xprobe', 'commit': '69f2a95e5aa277603d42645df3173c08f91aff65'}, 'cli_args': {'repo': 'cli_args', 'command': 'cli_args', 'commit': 'be3204f6a0e4a86d0ef83cb695cddee0da40c191'}, 'ghi': {'repo': 'gh_identity', 'command': 'ghi', 'commit': '00dbb20493215e08ee7a666a8382f79add08698a'}, 'markdown': {'repo': 'markdown', 'command': 'md-market', 'commit': 'e214b35c387486a455d3a05da00a1531349a6267'}, 'ascii_artist': {'repo': 'ascii_artist', 'command': 'ascii_artist', 'commit': '60c9f5e7f704859c93705f557ac943e104d20200'}, 'ontautology': {'repo': 'OnTautoLogy', 'command': 'ontautology', 'commit': 'b5cda49a52b1ab102a891e1e39b0c24a30a112b1', 'extras': {'exchange': 'exchange'}}, 'onto': {'repo': 'ONTO', 'command': 'onto', 'distribution': 'onto-shared', 'commit': '30df1592c6ed68f4bb229c7024a9b502e7291069', 'extras': {'exchange': 'exchange'}}, 'erroroadrunner': {'repo': 'Err-o-RoadRunner', 'command': 'erroroadrunner', 'commit': '03435510477ca7d46e4acd31f46c76a4d45728ef'}, 'makimono': {'repo': 'MAKIMONO', 'command': 'makimono-portable-execution', 'commit': '53edf115ccf2b023b3d4b4fe9cef1bb441b90d05', 'routes': {'portable-execution': 'makimono-portable-execution', 'jsonl-log-archive': 'makimono-jsonl-log-archive', 'budget-compression': 'makimono-budget-compression', 'chat-ui': 'makimono-chat-ui', 'frontends': 'makimono-frontends', 'trace-probe': 'makimono-trace-probe', 'stub-front': 'makimono-stub-front', 'docker-logs': 'makimono-docker-logs', 'source': 'makimono-source', 'rust-adapter': 'makimono-rust-adapter'}}, 'pythdragoras': {'repo': 'PythDRagoras', 'command': 'pythdragoras', 'commit': '73cca887ae65ba2bd136e00bf09a63712381fdd7'}, 'cacherecycle': {'repo': 'CaChereCyCle', 'command': 'cacherecycle', 'commit': '3d5e701c967b624ec7248640b3a9c4af41b4deab'}, 'dragowing': {'repo': 'DRAgoWing', 'command': 'dragowing', 'commit': '7487d628b96b649a0768f504897ef669963d1dba'}, 'sakanalytics': {'repo': 'SakAnalytics', 'command': 'sakanalytics', 'commit': '4cab224f80b1a7eea6fab072978340e2f0f3bcb1'}, 'topontology': {'repo': 'TopOntoLogy', 'command': 'topontology', 'commit': '75cdcda8d02ae53780998ca55e1887d6c4a70ea7'}, 'taxontoy': {'repo': 'TaxOntOy', 'command': 'taxontoy', 'commit': '361062865d5f2f48499a61d6e4929bc11165c236'}, 'blueprobe': {'repo': 'BlueProbe', 'command': 'blueprobe', 'commit': 'f4af4267caf5355301d6eaeb4341ba6a4804f5d1'}, 'evidence_gif': {'repo': 'BrowserTestKit', 'command': 'evidence-gif', 'commit': '53a7e0672e8339ed98dfdc62a209fd9088323343'}, 'btk': {'repo': 'BrowserTestKit', 'command': 'btk', 'commit': '53a7e0672e8339ed98dfdc62a209fd9088323343'}}
 # END STDLIB TOOL SOURCES
 
 
@@ -942,34 +942,50 @@ def _modules_file(command: str) -> Path:
     return OLNM_HOME / "modules" / f"{command}.json"
 
 
-def _list_modules(argv: list[str], command: str, source: str, env=None) -> int:
-    """Run a `--modules` listing, show it, and remember the names (JSON: source, modules) for Tab completion."""
+def _remembered(command: str, source: str) -> dict:
+    """What earlier listings of this pinned commit or checkout remembered: {"source", "modules", "functions"}; else empty."""
+    try:
+        kept = json.loads(_modules_file(command).read_text(encoding="utf-8"))
+        if not (source and kept["source"] == source and isinstance(kept.get("modules", []), list) and isinstance(kept.get("functions", {}), dict)):
+            raise ValueError(source)
+    except (OSError, ValueError, KeyError, TypeError):
+        kept = {}
+    return {"source": source, "modules": kept.get("modules", []), "functions": kept.get("functions", {})}
+
+
+def _listing(args) -> bool:
+    """`--modules` or `pkg.module:`: a listing whose names Tab completion remembers."""
+    return tuple(args[:1]) == ("--modules",) or (_dotted(args) and args[0].endswith(":"))
+
+
+def _list_modules(argv: list[str], command: str, source: str, asked: str, env=None) -> int:
+    """Run a `--modules` / `pkg.module:` listing, show it, and remember its names (JSON) for Tab completion."""
     done = subprocess.run(argv, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8")
     sys.stdout.write(done.stdout)
     if done.returncode == 0:
-        names = [line.split()[1] for line in done.stdout.splitlines() if line.startswith("🧭 ")]
+        names = [line.split()[1].partition("(")[0] for line in done.stdout.splitlines() if line.startswith(("🧭 ", "🔌 "))]
+        kept = _remembered(command, source)
+        if asked == "--modules":
+            kept["modules"] = names
+        else:
+            kept["functions"][asked.removesuffix(":")] = names
         with contextlib.suppress(OSError):
             _modules_file(command).parent.mkdir(parents=True, exist_ok=True)
-            _modules_file(command).write_text(json.dumps({"source": source, "modules": names}, ensure_ascii=False) + "\n", encoding="utf-8")
+            _modules_file(command).write_text(json.dumps(kept, ensure_ascii=False) + "\n", encoding="utf-8")
     return done.returncode
 
 
-def _known_modules(tool: str) -> list[str]:
-    """Module names a previous `olnm TOOL --modules` remembered for the same pinned commit or checkout; nothing is run."""
+def _known_modules(tool: str) -> dict:
+    """What `olnm TOOL --modules` / `olnm TOOL pkg.module:` remembered for the same pinned commit or checkout; nothing is run."""
     if tool in _STDLIB_TOOLS:
         repo, command, source = _STDLIB_TOOLS[tool]["repo"], _STDLIB_TOOLS[tool]["command"], _STDLIB_TOOLS[tool]["commit"]
     elif tool in _CHECKOUT_TOOLS and tool != "aoi":
         repo, command, source = _CHECKOUT_TOOLS[tool], tool, ""
     else:
-        return []
+        return _remembered("", "")
     if root := os.environ.get("OLNM_CHECKOUTS"):
         source = f"checkout {Path(root).expanduser().resolve() / repo}"
-    try:
-        remembered = json.loads(_modules_file(command).read_text(encoding="utf-8"))
-        names = remembered["modules"] if source and remembered["source"] == source else []
-    except (OSError, ValueError, KeyError, TypeError):
-        return []
-    return [name for name in names if isinstance(name, str)] if isinstance(names, list) else []
+    return _remembered(command, source)
 
 
 def _dotted(args) -> bool:
@@ -1122,7 +1138,7 @@ def _stdlib_tool(name: str, *args: str) -> int:
     # 📖 `olnm btk --modules` lists them.
     launch = ["python", "-P", "-c", _MODULE, command] if _dotted(args) or args[:1] == ("--modules",) else [command]
     argv = [executable, *offline, "tool", "run", "--from", source, *launch, *args]
-    return _list_modules(argv, command, tool["commit"], env) if args[:1] == ("--modules",) else subprocess.run(argv, env=env).returncode
+    return _list_modules(argv, command, tool["commit"], args[0], env) if _listing(args) else subprocess.run(argv, env=env).returncode
 
 
 def _stdlib_command(name: str):
@@ -1228,8 +1244,8 @@ sys.exit(target())
 def _run_checkout(directory: Path, command: str, args, *, offline: bool = False) -> int:
     env = dict(os.environ, UV_OFFLINE="1") if offline else None
     argv = [sys.executable, "-P", "-c", _CONSOLE, str(directory), command, *args]
-    if tuple(args[:1]) == ("--modules",) and command != "aoi":
-        return _list_modules(argv, command, f"checkout {directory}", env)
+    if _listing(args) and command != "aoi":
+        return _list_modules(argv, command, f"checkout {directory}", args[0], env)
     return subprocess.run(argv, env=env).returncode
 
 
@@ -1367,9 +1383,17 @@ def _completion(words: list[str], *, parser: argparse.ArgumentParser | None = No
         tokens = [""]
     prefix = tokens[-1]
     # 🧭 olnm btk btk<Tab> / btk btk<Tab>: the dotted modules that tool's last --modules listed, plus --modules itself.
-    tool = tokens[0] if command == "olnm" and len(tokens) == 2 else command if len(tokens) == 1 else ""
-    if tool in _STDLIB_TOOLS or (tool in _CHECKOUT_TOOLS and tool != "aoi"):
-        if found := sorted(n for n in [*_known_modules(tool), "--modules"] if n.startswith(prefix) and (prefix or n != "--modules")):
+    # 🔌 olnm btk btklib.rgba:<Tab>: the functions `olnm btk btklib.rgba:` listed (bash hands "module", ":", "prefix" apart).
+    tool, *rest = tokens if command == "olnm" else [command, *tokens]
+    if rest and (tool in _STDLIB_TOOLS or (tool in _CHECKOUT_TOOLS and tool != "aoi")):
+        known = _known_modules(tool)
+        module, colon, start = rest[0].partition(":") if len(rest) == 1 else (rest[0], rest[1], "".join(rest[2:3])) if len(rest) <= 3 and rest[1] == ":" else ("", "", "")
+        if colon:
+            lead = f"{module}:" if len(rest) == 1 else ""
+            offered = known["functions"].get(module, [])
+            return sorted(lead + n for n in offered if isinstance(n, str) and n.startswith(start))
+        offered = [n for n in known["modules"] if isinstance(n, str)] if len(rest) == 1 else []
+        if found := sorted(n for n in [*offered, "--modules"] if len(rest) == 1 and n.startswith(prefix) and (prefix or n != "--modules")):
             return found
     match command, tokens:
         case ("yourself", rest) | ("olnm", ["yourself", *rest]) | ("olnm", ["run", "yourself", *rest]) if rest:

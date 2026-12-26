@@ -389,6 +389,7 @@ olnm btk btk:
 
 ⌨ 一覧を一度出すと、その名前が Tab 補完に出る（`olnm btk btk<Tab>`、`btk btk<Tab>`）。補完は覚えた一覧を読むだけで、何も起動しない。
 固定 SHA や checkout の場所が変わると古い一覧は使わないので、もう一度 `--modules` を出す。
+関数名も同じで、`olnm btk btklib.rgba:` を一度出すと `olnm btk btklib.rgba:<Tab>` に出る。
 
 単一ファイルのツール（`xprobe` など）は点つなぎのモジュールを持たないので、その旨を表示する。
 
