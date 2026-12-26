@@ -236,8 +236,7 @@ jobs:
         with:
           stage: gate
           path: .olnm-live/sentinel
-          observation: build/sentinel
-          scope: ${{ github.run_id }}/attempt-${{ github.run_attempt }}/py3.15-long
+          scope: ${{ github.run_id }}/attempt-${{ github.run_attempt }}/py3.x-long
           artifact: sentinel-py3.x-long
       - wait: shell-tests
       - name: Audit OLNM workflow fleet after ordinary JUnit

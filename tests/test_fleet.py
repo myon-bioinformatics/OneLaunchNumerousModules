@@ -111,36 +111,26 @@ class SharedJUnitHandoffTests(unittest.TestCase):
 
     def _assert_sentinel_gate(self, job):
         # 🐺 Err-o-RoadRunner watches the one long-file run; 🎭 NagoyAction gates the declared propositions on its observation.
-        deps, facts = ".olnm-live/sentinel", "build/sentinel/sentinel-facts.json"
-        python = "uv run --no-project --python 3.15 python -S"
+        # The wiring itself (fetch → exact command → gate) is the parent's fleet_check.sentinel_gate; here: this lane's values.
+        deps = ".olnm-live/sentinel"
         suite = ("uv run --no-project --python 3.15 --with pytest==9.1.1 python -m pytest -q "
                  "tests/test_input_assistance.py tests/test_docs.py --junitxml=reports/junit-long.xml")
-        observed = "        if: ${{ !cancelled() && hashFiles('build/sentinel/sentinel-facts.json') != '' }}"
-        steps = job.split("\n      - ")
-        run = next(i for i, step in enumerate(steps) if "          " + suite in step.splitlines())
-        folded = lambda step: " ".join(line.strip() for line in step.split("        run: >-\n", 1)[1].splitlines() if line.startswith("          "))
-        self.assertEqual(folded(steps[run]), (  # default --exit-mode child: the step's exit code is pytest's
-            f"{python} {deps}/erroroadrunner/erroroadrunner.py run --timeout 300 --summary"
-            f" --junit reports/junit-long.xml --report-json build/sentinel/sentinel.json --facts-json {facts}"
-            ' --require "finishes=timed_out == false" --require "not_hung=hung == false"'
-            f' --expect "keeps_talking=longest_silence_seconds < 120" -- {suite}'))
+        # Not junit-py* and not under reports/ (the action's default build/sentinel): the collector's expected reports stay exact.
+        wired = fleet.sentinel_gate(job, suite, timeout=300, silence=120, deps=deps, junit="reports/junit-long.xml",
+                                    lane="py3.x-long", runner="uv run --no-project --python 3.15 python -S")
         for expected in ("        id: shell-tests-long", "        background: true", "          OLNM_TEST_UV: '1'"):
-            self.assertIn(expected, steps[run].splitlines())
+            self.assertIn(expected, wired["run"].splitlines())
+        steps = job.split("\n      - ")
+        run = steps.index(wired["run"])
         joined = next(i for i, step in enumerate(steps) if step.split("\n", 1)[0] == "wait: shell-tests-long")
         self.assertLess(run, joined)  # the observation is complete before it is judged
+        self.assertEqual(steps[joined + 1], wired["gate"])
         # 🧩 The parent's shared action fetches the five providers from main, runs role-report and keeps the observation
-        # (its contents are pinned by the parent's tests); here: where it is called, with which inputs, under which condition.
+        # (its contents are pinned by the parent's tests); here: once, unconditional, before the run.
         shared = "        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/sentinel@main"
-        declared = lambda step: [line for line in step.splitlines() if line.strip() and not line.startswith("      #")]
-        fetch = ["name: Fetch the sentinel and its gate providers", shared,
-                 "        with:", "          stage: fetch", f"          path: {deps}"]
-        self.assertEqual([declared(step) for step in steps[:run] if shared in step], [fetch])  # once, unconditional, before the run
-        self.assertEqual(declared(steps[joined + 1]), [  # no continue-on-error: a failed proposition fails the job
-            "name: Gate and preserve the long test observation", observed, shared,
-            "        with:", "          stage: gate", f"          path: {deps}", "          observation: build/sentinel",
-            "          scope: ${{ github.run_id }}/attempt-${{ github.run_attempt }}/py3.15-long",
-            # Not junit-py* and not under reports/: the collector's expected reports stay exact.
-            "          artifact: sentinel-py3.x-long"])
+        self.assertEqual([step for step in steps[:run] if shared in step], [wired["fetch"]])
+        self.assertNotIn("if:", wired["fetch"])
+        self.assertNotIn("continue-on-error", wired["fetch"])
         self.assertEqual(job.count(shared), 2)
         self.assertNotIn(f"path: {deps}/", job)  # no provider is fetched beside the shared action
 
@@ -157,9 +147,9 @@ class SharedJUnitHandoffTests(unittest.TestCase):
                 ("run --timeout 300 --summary", "run --timeout 300 --summary --exit-mode signal"),
                 (gate_if, gate_if + "\n        continue-on-error: true"),
                 (gate_if, gate_if.replace("!cancelled() && ", "")),
-                ("observation: build/sentinel\n", "observation: build/other\n"),
+                ("          path: .olnm-live/sentinel\n          scope:", "          path: .olnm-live/sentinel\n          observation: build/other\n          scope:"),
                 ("artifact: sentinel-py3.x-long", "artifact: junit-py3.x-sentinel"),
-                ("/py3.15-long\n", "\n"),
+                ("/py3.x-long\n", "\n"),
                 (fetch, "          stage: fetch\n          path: .olnm-live/other\n"),
                 ("      - name: Fetch the sentinel and its gate providers\n", "      - name: Fetch the sentinel and its gate providers\n        if: runner.os == 'Linux'\n"),
                 (fetch, fetch.replace("stage: fetch", "stage: gate")),
