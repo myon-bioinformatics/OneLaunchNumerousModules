@@ -435,6 +435,8 @@ class StdlibCommands(unittest.TestCase):
         self.assertEqual(set(olnm._STDLIB_TOOLS),{'xprobe','cli_args','ghi','markdown','ascii_artist','ontautology','onto','erroroadrunner','makimono','pythdragoras','cacherecycle','dragowing','sakanalytics','topontology','taxontoy','blueprobe','evidence_gif','btk'})
         for name,t in olnm._STDLIB_TOOLS.items():
             self.assertRegex(t['commit'],r'^[a-f0-9]{40}$');self.assertIn(name,olnm.names());self.assertIn(name,olnm.public())
+        # Both entry aliases must install the same BrowserTestKit provider revision.
+        self.assertEqual(olnm._STDLIB_TOOLS["btk"]["commit"], olnm._STDLIB_TOOLS["evidence_gif"]["commit"])
 
 
 # ─── 🪞 bundled yourself ───
