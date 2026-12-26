@@ -359,10 +359,11 @@ olnm pythdragoras pythlib.rule_search --help
 olnm sakanalytics sakalib.moshimo_box --converse 0.6 --inverse 0.7 --contrapositive 0.8 --n 168
 ```
 
-- 起動するのは、そのコマンドを配っている配布物に入っているモジュール（checkout では、その checkout の中の `.py`。`tests/` と `vendor/` は除く）だけ。
+- 起動するのは、そのコマンドを配っている配布物に入っているモジュール（checkout では、その checkout の中の `.py`。`tests/`・`vendor/`・`fixtures/` は除く）だけ。
 - それ以外の点入りの引数（`README.md`、`a.json`、`os.path`）は、これまでどおりコマンドの引数として渡す。
 - `if __name__ == "__main__":` が無くても、トップレベルに `main()`（または `_main()`）があればそれを呼ぶ（残りの引数を渡し、戻り値が終了コード）。どちらも無いモジュールは 127 で止まる。
 - 終了コードはモジュールのものをそのまま返す。
+- checkout では、`__init__.py` の無いフォルダ（`scripts/` など）のファイルはスクリプトとして扱い、同じフォルダのファイルを `python FILE` のときと同じように import できる。
 - Aoi は自分で点つなぎを解決する（`olnm aoi research.unitcalc`）ので、そのまま Aoi に渡す。
 
 呼べるモジュールは `--modules` で一覧できる（名前と、モジュールの説明の 1 行目）。ファイルを文字として読むだけで、import も実行もしない。
