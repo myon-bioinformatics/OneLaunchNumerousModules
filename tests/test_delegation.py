@@ -435,6 +435,8 @@ class StdlibCommands(unittest.TestCase):
         self.assertEqual(set(olnm._STDLIB_TOOLS),{'xprobe','cli_args','ghi','markdown','ascii_artist','ontautology','onto','erroroadrunner','makimono','pythdragoras','cacherecycle','dragowing','sakanalytics','topontology','taxontoy','blueprobe','evidence_gif','btk'})
         for name,t in olnm._STDLIB_TOOLS.items():
             self.assertRegex(t['commit'],r'^[a-f0-9]{40}$');self.assertIn(name,olnm.names());self.assertIn(name,olnm.public())
+        # Both entry aliases must install the same BrowserTestKit provider revision.
+        self.assertEqual(olnm._STDLIB_TOOLS["btk"]["commit"], olnm._STDLIB_TOOLS["evidence_gif"]["commit"])
 
 
 # ─── 🪞 bundled yourself ───
@@ -900,7 +902,7 @@ class DottedModuleRoute(unittest.TestCase):
             sent = json.loads(self.run_olnm("btk", "--modules", env=env).stdout)
             self.assertEqual(sent[sent.index("--from"):], ["--from", source, "python", "-P", "-c", olnm._MODULE, "btk", "--modules"])
             remembered = json.loads((Path(directory) / ".olnm/modules/btk.json").read_text())
-            self.assertEqual(remembered, {"source": tool["commit"], "modules": []})
+            self.assertEqual(remembered, {"source": tool["commit"], "modules": [], "functions": {}})
             for routed in (["btklib.hit_probe:factorize", "[1]"], ["btklib.hit_probe:"], ["btk:run"], ["btk:"]):
                 sent = json.loads(self.run_olnm("btk", *routed, env=env).stdout)
                 self.assertEqual(sent[sent.index("--from"):], ["--from", source, "python", "-P", "-c", olnm._MODULE, "btk", *routed], routed)
@@ -1071,7 +1073,21 @@ class DottedModuleRoute(unittest.TestCase):
             self.assertEqual(done.stdout.split(), ["lib.deep.tool", "lib.doc"], done.stderr)
             remembered = Path(directory) / ".olnm/modules/btk.json"
             self.assertEqual(json.loads(remembered.read_text())["source"], "checkout " + str(Path(directory).resolve() / "BrowserTestKit"))
-            for damaged in ("", "[]", '{"source": 1}', '{"modules": 3, "source": "x"}'):
+            # 🔌 Tab after "module:": the functions `olnm TOOL module:` listed; zsh hands one word, bash hands module, ":", prefix.
+            self.assertEqual(self.run_olnm("complete", "olnm", "ssis", "lib.api", ":", env={**env, "OLNM_HOME": directory + "/fresh"}).stdout.split(), [])
+            self.assertEqual(self.run_olnm("btk", "lib.api:", env=env).stdout.splitlines(),
+                             ["🔌 add(a, b=1, *, scale=1)  Add, then scale.", "🔌 Box"])
+            self.assertEqual(json.loads(remembered.read_text())["functions"], {"lib.api": ["add", "Box"]})
+            self.assertEqual(len(json.loads(remembered.read_text())["modules"]), 7)   # the module names stay remembered
+            for words, expected in ((["olnm", "btk", "lib.api:"], ["lib.api:Box", "lib.api:add"]), (["btk", "lib.api:a"], ["lib.api:add"]),
+                                    (["olnm", "btk", "lib.api", ":"], ["Box", "add"]), (["olnm", "btk", "lib.api", ":", "B"], ["Box"]),
+                                    (["btk", "lib.api", ":", "a"], ["add"]), (["olnm", "btk", "lib.other:"], []),
+                                    (["olnm", "btk", "x", "lib.api:"], []), (["olnm", "aoi", "lib.api:"], []),
+                                    (["olnm", "btk", "lib.d"], ["lib.deep.tool", "lib.doc"])):
+                self.assertEqual(self.run_olnm("complete", *words, env=env).stdout.split(), expected, words)
+            self.run_olnm("btk", "--modules", env=env)
+            self.assertEqual(json.loads(remembered.read_text())["functions"], {"lib.api": ["add", "Box"]})  # and the other way round
+            for damaged in ("", "[]", '{"source": 1}', '{"modules": 3, "source": "x"}', '{"source": "x", "modules": [], "functions": []}'):
                 kept = remembered.read_text()
                 remembered.write_text(damaged)
                 self.assertEqual(self.run_olnm("complete", "olnm", "btk", "lib.d", env=env).stdout.split(), [], damaged)
