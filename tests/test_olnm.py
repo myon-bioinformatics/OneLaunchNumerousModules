@@ -557,10 +557,40 @@ class TestRustSubcommand(unittest.TestCase):
     def test_rust_help_and_unknown_subcommand(self):
         help_res = run_cli(PY, "rust", "--help", timeout=15)
         self.assertEqual(help_res.returncode, 0, help_res.stderr)
-        for sub in ("build", "install", "deploy", "check", "test", "vendor", "clean"):
+        for sub in ("build", "install", "deploy", "check", "test", "vendor", "clean", "adapter"):
             self.assertIn(sub, help_res.stdout)
         bad = run_cli(PY, "rust", "nope", timeout=15)
         self.assertEqual(bad.returncode, 2)
+
+    def test_rust_adapter_delegates_to_makimono_rust_adapter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            bin_dir = work / "fakebin"
+            bin_dir.mkdir()
+            uv = bin_dir / "uv"
+            uv.write_text(
+                "#!/bin/sh\n"
+                "printf '%s\\n' \"$@\"\n"
+                "exit \"${FAKE_UV_EXIT:-0}\"\n",
+                encoding="utf-8",
+            )
+            uv.chmod(0o755)
+            env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", FAKE_UV_EXIT="3")
+            env.pop("OLNM_CHECKOUTS", None)
+            res = subprocess.run(
+                [sys.executable, PY, "rust", "adapter", "guide", "--json"],
+                cwd=work, env=env, text=True, capture_output=True, timeout=15,
+            )
+            self.assertEqual(res.returncode, 3, res.stderr)
+            self.assertEqual(
+                res.stdout.splitlines(),
+                [
+                    "tool", "run", "--from",
+                    "git+https://github.com/myon-bioinformatics/MAKIMONO.git@"
+                    + olnm._STDLIB_TOOLS["makimono"]["commit"],
+                    "makimono-rust-adapter", "guide", "--json",
+                ],
+            )
 
     def test_rust_deploy_and_build_with_fake_cargo(self):
         with tempfile.TemporaryDirectory() as tmp:

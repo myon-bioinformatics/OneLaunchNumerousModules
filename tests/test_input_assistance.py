@@ -96,7 +96,8 @@ class TestInputAssistance(unittest.TestCase):
     def test_completion_context_and_prefix(self):
         cases = [
             (("olnm", "ru"), ["run", "rust"]),
-            (("olnm", "rust", ""), ["build", "check", "clean", "deploy", "install", "test", "vendor"]),
+            (("olnm", "rust", ""), ["adapter", "build", "check", "clean", "deploy", "install", "test", "vendor"]),
+            (("olnm", "rust", "a"), ["adapter"]),
             (("olnm", "rust", "b"), ["build"]),
             (("olnm", "rust", "unknown"), []),
             (("olnm", "run", "pyc"), ["pyclean", "pycsv"]),

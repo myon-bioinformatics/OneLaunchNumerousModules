@@ -4,7 +4,7 @@
   <img src="https://myon-bioinformatics.github.io/OneLaunchNumerousModules/icon.png" width="160" height="160" alt="olnm のアイコン：巻物に Python ロゴと周辺の開発ツール">
 </p>
 
-bash/zsh 用の **296 個のシェル関数**と、それを Python・Node から名前で呼べる **42 個の Python API**。
+bash/zsh 用の **297 個のシェル関数**と、それを Python・Node から名前で呼べる **42 個の Python API**。
 ローカル GitHub（Gitea / Forgejo）・ワークフロー検査・パイプライン実行は NagoyAction へ転送する。
 実装は `olnm.py` 1 ファイル、実行時の Python 外部依存はゼロ。
 Python 3.12 以降（✅ 3.12 は SHA 照合で確認済み ／ 🧪 実装とテストは最新の 3.x ／ ⭐ 推奨: 最新の 3.x）、Linux（Ubuntu / WSL の Ubuntu）の bash/zsh を対象とする。
@@ -354,6 +354,8 @@ TopOntoLogyには同じ親の下のONTOとOnTautoLogyが必要。Aoiは引数な
 olnm makimono portable-execution < request.json
 olnm makimono jsonl-log-archive --help
 olnm makimono source request.json
+olnm makimono rust-adapter guide
+olnm rust adapter probe --json
 olnm pythdragoras conditions < conditions.json
 olnm pythdragoras set-cover < coverage.json
 olnm cacherecycle cache --directory .cache/bytes put result.bin
@@ -1348,7 +1350,7 @@ python3 -m unittest discover -s tests -v
 ```
 
 forge 本体のテスト（偽 Forgejo による CLI / REST、実 Gitea 1.27.3 の CI）は NagoyAction 側にある。olnm のテストは、偽の `nagoyaction` で引数・終了コードの転送、forge があるときの dial の委譲と拒否、ダイヤル名を確認する。
-実際の forge 取得、外部サービスへの push、全 296 関数の副作用を伴う実行はこのテストでは行わない。docker / gh / systemctl などを呼ぶ関数は、偽のコマンドで渡す引数だけを確認する。
+実際の forge 取得、外部サービスへの push、全 297 関数の副作用を伴う実行はこのテストでは行わない。docker / gh / systemctl などを呼ぶ関数は、偽のコマンドで渡す引数だけを確認する。
 全関数の定義・名前の一意性、全 CLI 階層のヘルプ、代表例の実出力・終了コードを確認する。
 Python ワンライナー、Node の引数配列、JSON、stdin、空白を含むパス、uv の導入経路も確認する。
 追加の入力支援テストは bash / zsh の補完登録と候補、疑似端末での式入力と Tab、タイポ候補、不正JSON、Node/Bun不在時の案内を確認する。zsh / readline がない環境では該当ケースのみ skip。
@@ -1829,6 +1831,7 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 | `rusttest` | 🧪 run cargo test (rusttest [args...]) |
 | `rustvendor` | 📦 🌍 vendor Rust crate dependencies into vendor/ for offline builds (rustvendor [dest=vendor]) |
 | `rustclean` | 🧹 remove target/ build artifacts (rustclean [args...]) |
+| `rustadapter` | ⚡ run or benchmark MAKIMONO Python-to-Rust adapters (rustadapter [probe\|build\|run\|guide\|scaffold-pyo3] ...) |
 <!-- shell-catalog:end -->
 
 ### OnTautoLogy の呼び出し
