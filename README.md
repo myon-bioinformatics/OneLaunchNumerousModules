@@ -389,7 +389,7 @@ olnm onto ontolib.knowledgegraph:text_grams '["graph"]' --kwargs 'sizes[1]: 2' -
 ```bash
 esmcall ./analytics.mjs aggregate '[[1,2,3]]' --toon
 olnm makimono makimonolib.esm:call_node '["/abs/analytics.mjs","aggregate",[[1,2,3]]]'
-rustadapter run --op fnv1a64 --input '{"hex":"616263"}' </dev/null
+rustadapter run --op fnv1a64 --input '{"hex":"616263"}'
 ```
 結果は JSON で stdout に出て、関数が print したものは stderr に回る。`:` で止めると、呼べる関数とクラスの一覧（名前・引数・説明の 1 行目）を出す。
 
