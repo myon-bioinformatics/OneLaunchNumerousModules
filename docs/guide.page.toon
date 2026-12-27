@@ -208,7 +208,7 @@ blocks[3]:
                     blocks[1]{type,text}:
                       output,"$ olnm show gp\n# 🚀 gp: push current branch to origin (dial decides where), set upstream\ngp() { git push -u origin \"$(git branch --show-current)\" \"$@\"; }"
                   - text: 🧮 計算
-                    note: 引用符なしで掛け算するときは mul。 まず架空の買い物を「6個 × 7円」として試せます。結果を 42 と照合すれば、普段のデータや他のコマンドを使わずに掛け算の動作を確かめられます。
+                    note: 引用符なしで掛け算するときは mul。 まず架空の買い物を「6個 × 7円」として試せます。結果を 42円と照合すれば、普段のデータや他のコマンドを使わずに掛け算の動作を確かめられます。
                     blocks[1]{type,text}:
                       output,"$ olnm calc 6 mul 7\n42"
   - type: section
