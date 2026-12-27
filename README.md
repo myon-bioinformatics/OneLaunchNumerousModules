@@ -454,7 +454,7 @@ olnm erroroadrunner digest junit-py3.x.zip --limit 5 --width 300 --list
 
 各 JUnit XML のテスト件数・失敗・エラー・スキップ数と、失敗したテスト名を表示する。
 件数は保存された `testcase` 要素の観測値で、元の suite 合計や subtest 数とは区別する。
-`--limit` は表示する失敗数、`--width` は失敗メッセージの長さを制限する。
+`--limit` は表示する失敗数、`--width` は失敗メッセージの長さ（文字数）を制限する。
 元の ZIP は変更せず、別の診断ファイルも作らない。XML 単体やディレクトリも渡せる。
 
 | 終了コード | 意味 |
@@ -1378,7 +1378,7 @@ GitHub に届かない閉域網でも止まらず、検査できなかった項�
 
 既存の TOML は `olnm nagoyaction doctor pipeline.toml`、`olnm nagoyaction show pipeline.toml --json`、`olnm nagoyaction run pipeline.toml --dry-run` でそのまま調査できる。実行時は明示的に `--dry-run` を外す。CI の独立した横断検証は gh_identity の公開リポジトリ一覧と固定 SHA の workflow blob を使い、OLNM の `run ghlint --rfp` 経由で NagoyAction/xprobe に委譲する。リポジトリごとの独立した読取・検査を最大4並列にし、一覧順に単一の JSONL へ記録する。既定ブランチの SHA 取得は GHI の `branch_ref()` を使い、コミット詳細を取得しない。ブランチの存在・リポジトリ・名前・SHA を照合し、不明なら未検証とする。SHA 取得と workflow 一覧取得の時間も個別に計測する。各工程の `timing_ns` と並列数を同じ記録に含め、異常時も他のリポジトリの検査を継続する。キャッシュヒットが実測0件だった同一監査内 blob キャッシュは再導入せず、全ファイルの同一性確認と RFP 検査を維持する。既存 CI の PR・日次 schedule で読み取り専用検証し、既存 JUnit 成果物内の `workflow-fleet.jsonl` に検査範囲・未検証・実際の RFP 指摘を保存する。通常 CI では同じ unittest テスト群を pytest で一度だけ実行し、native JUnit と既存の failure-identity を維持する。ローカルの unittest 入口と follow-main の独立検査は変更しない。GitHub Actions 固有の権限・サービス・公開・トリガーや全実機能の再実行とは区別する。
 
-通常テストは GitHub Actions の `background` で実行し（長い 2 ファイル `tests/test_input_assistance.py`・`tests/test_docs.py` は別の `background` 工程で同時に走らせ、JUnit は `junit.xml` と `junit-long.xml` に分かれる）、その間に横断監査用の固定版を別々の `.olnm-live/` 配下へ `parallel` で取得する。環境セットアップは先に完了させ、通常テストの JUnit を読む live 検査の前で `wait` する。外部 checkout は通常テストの自リポジトリ用 import 検査の対象に含めない。待機で通常テストの失敗を引き継ぎ、既存の JUnit 保存と failure-identity へ渡す。長い 2 ファイルの工程は Err-o-RoadRunner の見張り（`erroroadrunner.py run --timeout 300`、終了コードは pytest のまま）で包み、命題 `finishes`・`not_hung`（必須）と `keeps_talking`（報告だけ）を、その工程の `wait` の直後に NagoyAction の `role-report` で判定する。観測は `build/sentinel/` に出て、成果物 `sentinel-py3.x-long` に残る（JUnit の成果物と failure-identity の期待する報告は変わらない）。
+通常テストは GitHub Actions の `background` で実行し（長い 2 ファイル `tests/test_input_assistance.py`・`tests/test_docs.py` は別の `background` 工程で同時に走らせ、JUnit は `junit.xml` と `junit-long.xml` に分かれる）、その間に横断監査用の固定版を別々の `.olnm-live/` 配下へ `parallel` で取得する。環境セットアップは先に完了させ、通常テストの JUnit を読む live 検査の前で `wait` する。外部 checkout は通常テストの自リポジトリ用 import 検査の対象に含めない。待機で通常テストの失敗を引き継ぎ、既存の JUnit 保存と failure-identity へ渡す。長い 2 ファイルの工程は Err-o-RoadRunner の見張り（`erroroadrunner.py run --timeout 300`（300 秒）、終了コードは pytest のまま）で包み、命題 `finishes`・`not_hung`（必須）と `keeps_talking`（報告だけ）を、その工程の `wait` の直後に NagoyAction の `role-report` で判定する。観測は `build/sentinel/` に出て、成果物 `sentinel-py3.x-long` に残る（JUnit の成果物と failure-identity の期待する報告は変わらない）。
 
 ## 困ったとき
 
@@ -1708,7 +1708,7 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 | `sha` | 🔐 sha256 of files |
 | `md5` | 🔐 md5 of files |
 | `uuid` | 🆔 random uuid4 |
-| `pw` | 🔑 random password (pw [len=24]) |
+| `pw` | 🔑 random password (pw [len=24 chars]) |
 | `hexrand` | 🔑 random hex (hexrand [bytes=16]) |
 | `cb` | 📋 copy stdin to clipboard (wl-copy/xclip/pbcopy) |
 | `cbp` | 📋 paste clipboard |
@@ -1746,7 +1746,7 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 |---|---|
 | `chromewhich` | 🔎 find installed chrome / chromium / headless-shell and print its version |
 | `chromedom` | 🌐 dump JS-rendered DOM via headless Chromium (chromedom url_or_file) |
-| `chromeshot` | 📸 capture PNG screenshot via headless Chromium (chromeshot url_or_file out.png [WxH]) |
+| `chromeshot` | 📸 capture PNG screenshot via headless Chromium (chromeshot url_or_file out.png [WxH px]) |
 | `chromepdf` | 📄 render PDF via headless Chromium (chromepdf url_or_file out.pdf) |
 | `chromeeval` | ⚡ evaluate one JS expression in headless Chromium via CDP (chromeeval url_or_file expr) |
 | `chromeconsole` | 🐛 collect console logs and JS exceptions via CDP (chromeconsole url_or_file) |

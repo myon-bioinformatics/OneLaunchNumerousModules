@@ -385,7 +385,7 @@ sha() { sha256sum "$@"; }
 md5() { md5sum "$@"; }
 # 🆔 uuid: random uuid4
 uuid() { python3 -c 'import uuid;print(uuid.uuid4())'; }
-# 🔑 pw: random password (pw [len=24])
+# 🔑 pw: random password (pw [len=24 chars])
 pw() { python3 -c 'import secrets,string,sys;a=string.ascii_letters+string.digits+"-_";print("".join(secrets.choice(a) for _ in range(int(sys.argv[1]))))' "${1:-24}"; }
 # 🔑 hexrand: random hex (hexrand [bytes=16])
 hexrand() { python3 -c 'import secrets,sys;print(secrets.token_hex(int(sys.argv[1])))' "${1:-16}"; }
@@ -445,7 +445,7 @@ waitport() { until (echo > "/dev/tcp/$1/$2") 2>/dev/null; do sleep 1; done; echo
 chromewhich() { local c; for c in google-chrome chromium chromium-browser chrome chrome-headless-shell; do command -v "$c" 2>/dev/null && "$c" --version && return 0; done; echo "no chromium binary found" >&2; return 1; }
 # 🌐 chromedom: dump JS-rendered DOM via headless Chromium (chromedom url_or_file)
 chromedom() { local c t="$1"; c="$(command -v google-chrome || command -v chromium || command -v chromium-browser || command -v chrome)" || { echo "no chromium binary found" >&2; return 1; }; [ -e "$t" ] && t="file://$(realpath "$t")"; "$c" --headless=new --disable-gpu --no-sandbox --dump-dom "$t"; }
-# 📸 chromeshot: capture PNG screenshot via headless Chromium (chromeshot url_or_file out.png [WxH])
+# 📸 chromeshot: capture PNG screenshot via headless Chromium (chromeshot url_or_file out.png [WxH px])
 chromeshot() { local c t="$1" o="${2:-shot.png}" s="${3:-1280,720}"; s="${s/x/,}"; c="$(command -v google-chrome || command -v chromium || command -v chromium-browser || command -v chrome)" || { echo "no chromium binary found" >&2; return 1; }; [ -e "$t" ] && t="file://$(realpath "$t")"; "$c" --headless=new --disable-gpu --no-sandbox --window-size="$s" --screenshot="$o" "$t"; }
 # 📄 chromepdf: render PDF via headless Chromium (chromepdf url_or_file out.pdf)
 chromepdf() { local c t="$1" o="${2:-out.pdf}"; c="$(command -v google-chrome || command -v chromium || command -v chromium-browser || command -v chrome)" || { echo "no chromium binary found" >&2; return 1; }; [ -e "$t" ] && t="file://$(realpath "$t")"; "$c" --headless=new --disable-gpu --no-sandbox --print-to-pdf="$o" "$t"; }
