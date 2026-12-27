@@ -374,6 +374,15 @@ olnm sakanalytics --modules
 ```
 
 🔌 モジュール名のあとに `:関数名` を付けると、起動せずにその関数を直接呼ぶ（`olnm call` と同じ書き方: 位置引数は JSON の配列 1 つ、キーワード引数は `--kwargs` に JSON のオブジェクト）。
+
+📜 `--toon` を付けると結果を TOON で出す（表になる配列は 1 行 1 件にまとまる）。引数は JSON のままでよく、JSON として読めない引数は TOON として読む。読み書きは固定コミットの `btk` が持つ Ironmate の写し（`btklib.json_structure` の `parse_toon` / `dump_toon`）で行い、TOON として読めない引数は終了コード 2、関数側の失敗はその終了コードのまま返す。
+
+```bash
+olnm onto ontolib.graph_algorithms:topological_order '[[{"source":"a","target":"b"}]]' --toon
+# order[2]: a,b
+# cycle: null
+olnm onto ontolib.knowledgegraph:text_grams '["graph"]' --kwargs 'sizes[1]: 2' --toon
+```
 結果は JSON で stdout に出て、関数が print したものは stderr に回る。`:` で止めると、呼べる関数とクラスの一覧（名前・引数・説明の 1 行目）を出す。
 
 ```sh
