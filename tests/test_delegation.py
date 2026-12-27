@@ -905,6 +905,21 @@ class DottedModuleRoute(unittest.TestCase):
             with mock.patch.object(olnm, "_toon_route", side_effect=AssertionError), mock.patch.object(olnm, "_stdlib_tool", return_value=9):
                 self.assertEqual(olnm.main(list(untouched)), 9, untouched)
 
+    def test_esmcall_passes_an_absolute_file_the_export_and_json_arguments_to_makimono(self):
+        # 🟩 esmcall FILE EXPORT [JSON] [--toon]: one function-route call of MAKIMONO's call_node, nothing else
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "sub").mkdir()
+            Path(directory, "sub/m.mjs").write_text("export const f = () => 1;\n")
+            script = ('eval "$(python3 "$1" init bash)"; makimono() { printf "%s\\n" "$@"; }; cd "$2"; '
+                      "esmcall sub/m.mjs f '[2, \"あ\"]' --toon; echo --; esmcall sub/m.mjs f; echo --; esmcall sub/m.mjs; echo \"rc=$?\"")
+            ran = subprocess.run(["bash", "-c", script, "test", str(ROOT / "olnm.py"), directory], capture_output=True, text=True, timeout=60)
+            first, second, last = ran.stdout.split("--\n")
+            path = str(Path(directory).resolve() / "sub/m.mjs")
+            self.assertEqual(first.splitlines(), ["makimonolib.esm:call_node", json.dumps([path, "f", [2, "あ"]]), "--toon"], ran.stderr)
+            self.assertEqual(second.splitlines(), ["makimonolib.esm:call_node", json.dumps([path, "f", []])])
+            self.assertEqual(last, "rc=2\n")
+            self.assertIn("usage: esmcall", ran.stderr)
+
     def test_structural_entry_kind(self):
         import ast
         import olnm
@@ -980,7 +995,8 @@ class DottedModuleRoute(unittest.TestCase):
             (base / "demolib/bare.py").write_text(self.BARE)
             (base / "demolib/nested.py").write_text(self.NESTED)
             (base / "demolib/api.py").write_text(self.API)
-            (info / "RECORD").write_text("demo.py,,\ndemolib/__init__.py,,\ndemolib/tool.py,,\ndemolib/quiet.py,,\n"
+            (base / "demolib/fails.py").write_text("import subprocess\ndef node():\n    raise subprocess.CalledProcessError(1, ['node'], stderr=b'\\nTypeError: ES module export is not callable: nope\\n\\n')\n")
+            (info / "RECORD").write_text("demolib/fails.py,,\ndemo.py,,\ndemolib/__init__.py,,\ndemolib/tool.py,,\ndemolib/quiet.py,,\n"
                                          "demolib/called.py,,\ndemolib/bare.py,,\ndemolib/nested.py,,\ndemolib/api.py,,\n"
                                          "demolib/pkg/__init__.py,,\ndemo-1.dist-info/METADATA,,\n")
 
@@ -1019,6 +1035,10 @@ class DottedModuleRoute(unittest.TestCase):
                 refused = launch("demo", "demolib.api:add", *wrong)
                 self.assertEqual((refused.returncode, refused.stdout), (2, ""), wrong)
             self.assertEqual(launch("demo", "demolib.api:add", "[]").returncode, 1)  # the function's own TypeError
+            # 🔎 a failed child process: its own last words come before the traceback
+            broken = launch("demo", "demolib.fails:node")
+            self.assertEqual((broken.returncode, broken.stdout), (1, ""))
+            self.assertEqual(broken.stderr.splitlines()[:2], ["TypeError: ES module export is not callable: nope", "Traceback (most recent call last):"])
             self.assertEqual(launch("demo", "demolib.api:").stdout.splitlines(),
                              ["🔌 add(a, b=1, *, scale=1)  Add, then scale.", "🔌 Box"])
             top = launch("demo", "demo:run")
