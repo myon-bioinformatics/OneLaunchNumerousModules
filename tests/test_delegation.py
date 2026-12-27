@@ -862,6 +862,49 @@ class DottedModuleRoute(unittest.TestCase):
     def run_olnm(self, *args, env):
         return subprocess.run([sys.executable, str(ROOT / "olnm.py"), *args], env=env, capture_output=True, text=True)
 
+    def test_toon_flag_converts_through_the_pinned_codec_and_keeps_the_exit_code(self):
+        # 📜 --toon: non-JSON arguments are read as TOON, the result is written as TOON; both through btklib.json_structure.
+        import contextlib
+        import io
+        from types import SimpleNamespace
+        from unittest import mock
+
+        import olnm
+
+        def fake(codec_fails=False, code=0, result='{"n": [1, 2]}\n'):
+            calls = []
+
+            def run(argv, **options):
+                calls.append(argv[2:])
+                if argv[2] == "btk":
+                    name, value = argv[3].partition(":")[2], json.loads(argv[4])[0]
+                    if codec_fails:
+                        return SimpleNamespace(returncode=1, stdout="", stderr="Traceback\nToonDecodeError: line 2: bad\n")
+                    return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps({"read": value} if name == "parse_toon" else f"toon {value}\n"))
+                return SimpleNamespace(returncode=code, stdout=result, stderr="")
+            return calls, run
+
+        def route(*argv, **scripted):
+            calls, run = fake(**scripted)
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(olnm.subprocess, "run", run), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = olnm.main(list(argv))
+            return code, out.getvalue(), err.getvalue(), calls
+
+        code, out, _, calls = route("onto", "lib.api:add", "[1]", "--toon", "--kwargs", "k: 2")
+        self.assertEqual((code, out), (0, "toon {'n': [1, 2]}\n"))
+        self.assertEqual(calls, [["btk", "btklib.json_structure:parse_toon", '["k: 2"]'],
+                                 ["onto", "lib.api:add", "[1]", "--kwargs", '{"read": "k: 2"}'],
+                                 ["btk", "btklib.json_structure:dump_toon", '[{"n": [1, 2]}]']])
+        code, out, _, calls = route("ironmate", "lib.api:add", "--toon", code=127, result="")
+        self.assertEqual((code, out, calls), (127, "", [["ironmate", "lib.api:add"]]))  # the call's own failure, no conversion
+        code, out, err, _ = route("onto", "lib.api:add", "a: 1\n b: 2", "--toon", codec_fails=True)
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("ToonDecodeError: line 2: bad", err)
+        for untouched in (("onto", "lib.api", "--toon"), ("onto", "lib.api:", "--toon"), ("onto", "README.md", "--toon")):
+            with mock.patch.object(olnm, "_toon_route", side_effect=AssertionError), mock.patch.object(olnm, "_stdlib_tool", return_value=9):
+                self.assertEqual(olnm.main(list(untouched)), 9, untouched)
+
     def test_structural_entry_kind(self):
         import ast
         import olnm

@@ -1118,6 +1118,35 @@ start(module, kind, rest)
 """
 
 
+def _toon_route(argv: list[str]) -> int:
+    """📜 `olnm TOOL pkg.module:function ARGS --toon`: the result as TOON; arguments that are not JSON are read as TOON."""
+    # The codec is the pinned BrowserTestKit copy of Ironmate's json_structure, called through this same function route.
+    def codec(name, value):
+        done = subprocess.run([sys.executable, __file__, "btk", f"btklib.json_structure:{name}", json.dumps([value])],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+        if done.returncode:
+            raise ValueError((done.stderr.strip().splitlines() or [f"exit {done.returncode}"])[-1])
+        return json.loads(done.stdout)
+
+    tool, asked, *rest = (item for item in argv if item != "--toon")
+    try:
+        for index, text in enumerate(rest):
+            if text != "--kwargs":
+                try:
+                    json.loads(text)
+                except ValueError:
+                    rest[index] = json.dumps(codec("parse_toon", text), ensure_ascii=False)
+        done = subprocess.run([sys.executable, __file__, tool, asked, *rest], stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        if done.returncode:
+            sys.stdout.write(done.stdout)
+            return done.returncode
+        sys.stdout.write(codec("dump_toon", json.loads(done.stdout)))
+    except ValueError as error:
+        print(f"olnm: {asked} --toon: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def _stdlib_tool(name: str, *args: str) -> int:
     tool = _STDLIB_TOOLS[name]
     command = tool["command"]
@@ -1742,6 +1771,8 @@ def main(argv: list[str] | None = None) -> int:
     local = bool(os.environ.get("OLNM_CHECKOUTS"))
     if argv[:1] == ["fleet"] and (local or argv[1:] not in (["-h"], ["--help"]) or os.environ.get("OLNM_FLEET_ROOT")):
         return fleet(*_after_dashdash(argv[1:]))
+    if "--toon" in argv[2:] and (argv[0] in _CHECKOUT_TOOLS or argv[0] in _STDLIB_TOOLS) and ":" in argv[1] and not argv[1].endswith(":") and _dotted(argv[1:2]):
+        return _toon_route(argv)
     if argv and argv[0] in _CHECKOUT_TOOLS:
         if local or argv[1:] not in (["--help"], ["-h"]):
             return _local_provider(_CHECKOUT_TOOLS[argv[0]], argv[0], tuple(_after_dashdash(argv[1:])))
