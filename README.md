@@ -4,7 +4,7 @@
   <img src="https://myon-bioinformatics.github.io/OneLaunchNumerousModules/icon.png" width="160" height="160" alt="olnm のアイコン：巻物に Python ロゴと周辺の開発ツール">
 </p>
 
-bash/zsh 用の **299 個のシェル関数**と、それを Python・Node から名前で呼べる **42 個の Python API**。
+bash/zsh 用の **300 個のシェル関数**と、それを Python・Node から名前で呼べる **42 個の Python API**。
 ローカル GitHub（Gitea / Forgejo）・ワークフロー検査・パイプライン実行は NagoyAction へ転送する。
 実装は `olnm.py` 1 ファイル、実行時の Python 外部依存はゼロ。
 Python 3.12 以降（✅ 3.12 は SHA 照合で確認済み ／ 🧪 実装とテストは最新の 3.x ／ ⭐ 推奨: 最新の 3.x）、Linux（Ubuntu / WSL の Ubuntu）の bash/zsh を対象とする。
@@ -382,6 +382,14 @@ olnm onto ontolib.graph_algorithms:topological_order '[[{"source":"a","target":"
 # order[2]: a,b
 # cycle: null
 olnm onto ontolib.knowledgegraph:text_grams '["graph"]' --kwargs 'sizes[1]: 2' --toon
+```
+
+🟩🦀 MAKIMONO 経由の ESM と Rust も同じ経路で呼べる。`esmcall` は手元の ES モジュールの export を 1 行で呼ぶ短縮（中身は `makimonolib.esm:call_node`、引数と結果は JSON、Node 26 以上）。Rust は既存の `rustadapter run --op …`（初回に rustc でビルドしてキャッシュ）。関数が起動した子プロセスが失敗したときは、その子の最後の出力を先に表示する。
+
+```bash
+esmcall ./analytics.mjs aggregate '[[1,2,3]]' --toon
+olnm makimono makimonolib.esm:call_node '["/abs/analytics.mjs","aggregate",[[1,2,3]]]'
+rustadapter run --op fnv1a64 --input '{"hex":"616263"}' </dev/null
 ```
 結果は JSON で stdout に出て、関数が print したものは stderr に回る。`:` で止めると、呼べる関数とクラスの一覧（名前・引数・説明の 1 行目）を出す。
 
@@ -1404,7 +1412,7 @@ python3 -m unittest discover -s tests -v
 ```
 
 forge 本体のテスト（偽 Forgejo による CLI / REST、実 Gitea 1.27.3 の CI）は NagoyAction 側にある。olnm のテストは、偽の `nagoyaction` で引数・終了コードの転送、forge があるときの dial の委譲と拒否、ダイヤル名を確認する。
-実際の forge 取得、外部サービスへの push、全 299 関数の副作用を伴う実行はこのテストでは行わない。docker / gh / systemctl などを呼ぶ関数は、偽のコマンドで渡す引数だけを確認する。
+実際の forge 取得、外部サービスへの push、全 300 関数の副作用を伴う実行はこのテストでは行わない。docker / gh / systemctl などを呼ぶ関数は、偽のコマンドで渡す引数だけを確認する。
 全関数の定義・名前の一意性、全 CLI 階層のヘルプ、代表例の実出力・終了コードを確認する。
 Python ワンライナー、Node の引数配列、JSON、stdin、空白を含むパス、uv の導入経路も確認する。
 追加の入力支援テストは bash / zsh の補完登録と候補、疑似端末での式入力と Tab、タイポ候補、不正JSON、Node/Bun不在時の案内を確認する。zsh / readline がない環境では該当ケースのみ skip。
@@ -1571,6 +1579,7 @@ forge の操作関数（install / init / repo / issue / pr など）は NagoyAct
 
 | 関数 | 説明 |
 |---|---|
+| `esmcall` | 🟩 call an exported function of a local ES module through MAKIMONO (esmcall file.mjs add '[2,3]' [--toon]) |
 | `nls` | 📜 top-level installed packages |
 | `ni` | 📦 🌍 npm install (ni [pkg…]) |
 | `nt` | 🧪 npm test |

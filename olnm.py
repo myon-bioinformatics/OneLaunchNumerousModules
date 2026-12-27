@@ -167,6 +167,8 @@ pycsv() { python3 -c "import csv,sys; r=csv.reader(open(sys.argv[1])); [print(' 
 pyclean() { find . -name '__pycache__' -type d -prune -exec rm -rf {} + ; find . -name '*.pyc' -delete; }
 
 # ───────────────────────── 🟩 node ─────────────────────────
+# 🟩 esmcall: call an exported function of a local ES module through MAKIMONO (esmcall file.mjs add '[2,3]' [--toon])
+esmcall() { [ $# -ge 2 ] || { echo "usage: esmcall FILE.mjs EXPORT ['[JSON args]'] [--toon]" >&2; return 2; }; local f; f="$(cd "$(dirname "$1")" 2>/dev/null && pwd)/$(basename "$1")"; makimono makimonolib.esm:call_node "$(python3 -c 'import json,sys; print(json.dumps([sys.argv[1], sys.argv[2], json.loads(sys.argv[3])]))' "$f" "$2" "${3:-[]}")" "${@:4}"; }
 # 📜 nls: top-level installed packages
 nls() { npm ls --depth=0 "$@"; }
 # 📦 ni: 🌍 npm install (ni [pkg…])
@@ -1054,8 +1056,15 @@ def call(module, name, rest):
     if not callable(target):
         print(f"olnm: {module} has no public function {name} (list them: {module}:)", file=sys.stderr)
         sys.exit(127)
-    with contextlib.redirect_stdout(sys.stderr):
-        result = target(*args, **kwargs)
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            result = target(*args, **kwargs)
+    except Exception as error:  # 🔎 a failed child process (Node, a Rust worker): its own last words, then the traceback
+        said = getattr(error, "stderr", None)
+        said = said.decode("utf-8", "replace") if isinstance(said, bytes) else said
+        if isinstance(said, str) and said.strip():
+            print("\\n".join(said.strip().splitlines()[-8:]), file=sys.stderr)
+        raise
     print(json.dumps(result, ensure_ascii=False, default=str))
     sys.exit(0)
 def start(module, kind, rest):
