@@ -272,7 +272,7 @@ yourself --minimal --format json
 | xprobe | myon-bioinformatics/xprobe | uv の専用ツール環境をキャッシュして再利用 |
 | cli_args | myon-bioinformatics/cli_args | 同上 |
 | ghi | myon-bioinformatics/gh_identity | 同上。供給元は ghi / gh_identity を提供 |
-| markdown | myon-bioinformatics/markdown の md-market | 同上。inventory / to-html / to-markdown / toc |
+| markdown | myon-bioinformatics/markdown の md-market | 同上。inventory / to-html / to-terminal / to-markdown / toc |
 | ascii_artist | myon-bioinformatics/ascii_artist | 同上 |
 | erroroadrunner | myon-bioinformatics/Err-o-RoadRunner | 同上。失敗証跡の診断 |
 | makimono | myon-bioinformatics/MAKIMONO | 同上。既定は portable-execution |
