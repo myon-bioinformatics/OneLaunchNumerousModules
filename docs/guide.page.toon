@@ -187,14 +187,14 @@ blocks[3]:
                 one: true
                 items[6]:
                   - text: 📖 一覧
-                    note: 全 251 本。区分・絵文字・説明・使い方の例。
+                    note: 区分・絵文字・説明・使い方の例。
                     open: true
                     blocks[1]{type,text}:
                       output,"$ olnm ls\nmeta     📖 olnm           list one-liners (olnm git = one section)\nmeta     🔎 olnm_grep      search help text (olnm_grep json)\nmeta     🤔 olnm_like      closest names to a typo or fragment (olnm_like uvtets)\n…"
                   - text: 🗂️ 区分
                     note: 区分の名前だけ。olnm ls の絞り込みに使えます。
                     blocks[1]{type,text}:
-                      output,"$ olnm sections\nmeta uv python node bun git gh files text net system airgap hub docker tmux memo mise"
+                      output,"$ olnm sections\nmeta uv python node bun git gh files text net chrome system airgap hub docker tmux memo mise rust"
                   - text: 🔎 探す
                     note: 説明文から探します。
                     blocks[1]{type,text}:
