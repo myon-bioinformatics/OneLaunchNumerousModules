@@ -253,3 +253,19 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertIn("reusable-actionlint.yml@main", lint)
         self.assertIn("enforce-rfp: true", lint)
         self.assertTrue((ROOT / "tests/onto_live.py").is_file())
+
+
+def test_artwork_provenance_has_one_document():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert not (ROOT / 'assets/brand/README.md').exists()
+    for text in (
+        '1536×1024 px',
+        '(18, 14, 376, 346)',
+        '(433, 188, 567, 315)',
+        '(0, 408, 1536, 1024)',
+        'quality=95, subsampling=0',
+        '(RGB 246, 250, 253)',
+        '[提供画像（原本）](assets/brand/repository-overview.jpg)',
+        'guide_brand',
+    ):
+        assert text in readme
